@@ -16,6 +16,8 @@ class PreferencesStorage {
   static const String _showSyncDetailsKey = 'offline_show_sync_details';
   static const String _askQuantityOnTapKey = 'pos_ask_quantity_on_tap';
   static const String _lastPaymentSourceKey = 'khata_last_payment_source';
+  static const String _mobileHomeViewModeKey = 'mobile_home_view_mode';
+  static const String _mobileOnboardingSeenKey = 'mobile_onboarding_seen';
 
   /// Default inactivity before the PIN lock appears. 0 disables auto-lock.
   static const int defaultIdleLockMinutes = 10;
@@ -75,6 +77,19 @@ class PreferencesStorage {
 
   Future<bool> setLastPaymentSource(String source) =>
       _prefs.setString(_lastPaymentSourceKey, source);
+
+  /// User-selected mobile Home product view mode ('grid' | 'list' | null).
+  String? getMobileHomeViewMode() => _prefs.getString(_mobileHomeViewModeKey);
+
+  Future<bool> setMobileHomeViewMode(String mode) =>
+      _prefs.setString(_mobileHomeViewModeKey, mode);
+
+  /// Whether the mobile 3-card onboarding has been completed or skipped.
+  bool getMobileOnboardingSeen() =>
+      _prefs.getBool(_mobileOnboardingSeenKey) ?? false;
+
+  Future<bool> setMobileOnboardingSeen(bool seen) =>
+      _prefs.setBool(_mobileOnboardingSeenKey, seen);
 
   Future<bool> clear() => _prefs.clear();
 }

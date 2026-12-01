@@ -6,5 +6,209 @@
   "email": "Email",
   "password": "Password",
   "dashboard": "Dashboard",
-  "offlineMode": "Offline Mode"
+  "offlineMode": "Offline Mode",
+  "navHome": "Home",
+  "navKhata": "Khata",
+  "navDashboard": "Dashboard",
+  "navSales": "Sales",
+  "navMore": "More",
+  "tabSale": "Sale",
+  "tabPurchase": "Purchase",
+  "tabCustomers": "Customers",
+  "searchProductHint": "Search or scan",
+  "allProducts": "All Products",
+  "shiftOpenCounter": "Shift open · {counter}",
+  "@shiftOpenCounter": {
+    "placeholders": {
+      "counter": {
+        "type": "String"
+      }
+    }
+  },
+  "walkInCustomerCash": "Walk-in customer (cash)",
+  "change": "Change",
+  "reviewAndPay": "Review & Pay",
+  "itemsCount": "{count, plural, =1{1 item} other{{count} items}}",
+  "@itemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quantityLabel": "Quantity",
+  "addToCart": "Add to cart",
+  "lowStockBadge": "Low · {count}",
+  "@lowStockBadge": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "inStockLabel": "{count} in stock",
+  "@inStockLabel": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "allSynced": "All synced",
+  "syncing": "Syncing",
+  "offlineBannerText": "Offline · Saved on this phone, will sync",
+  "notSyncedYet": "Not synced yet",
+  "savedOnThisPhone": "Saved on this phone",
+  "tryAgain": "Try Again",
+  "receivePayment": "Receive payment",
+  "giveUdhaar": "Give udhaar",
+  "undo": "UNDO",
+  "cancel": "Cancel",
+  "aging0to30": "0-30",
+  "aging31to60": "31-60",
+  "aging61to90": "61-90",
+  "aging90Plus": "90+",
+  "daysLabel": "days",
+  "splashSubtitle": "Smart billing & udhaar khata for your shop",
+  "splashCheckingSession": "Checking saved session on this phone...",
+  "onboardingSkip": "Skip",
+  "onboardingNext": "Next",
+  "onboardingGetStarted": "Get started",
+  "onboardingStepOf": "{step} of {total}",
+  "@onboardingStepOf": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingTitle1": "Sell & track stock, even without internet",
+  "onboardingBody1": "Make bills in seconds from your phone database. Everything syncs automatically when signal returns.",
+  "onboardingTitle2": "Simple Udhaar Khata & reminders",
+  "onboardingBody2": "Track what customers owe and what you owe suppliers, with clear aging and WhatsApp reminders.",
+  "onboardingTitle3": "Multi-branch & thermal bills",
+  "onboardingBody3": "Switch branches cleanly, keep every shift safe with a PIN lock, and print 58mm or 80mm bills.",
+  "signInToShop": "Sign in to your shop",
+  "phoneAndPassword": "Phone & Password",
+  "quickPin": "Quick PIN",
+  "phoneNumberLabel": "Phone number",
+  "passwordLabel": "Password",
+  "addShopCodeOptional": "Add shop code (optional)",
+  "hideShopCode": "Hide shop code",
+  "shopCodeLabel": "Shop code",
+  "signInButton": "Sign in",
+  "switchToPinPrompt": "Signed in before on this phone?",
+  "switchToPinAction": "Switch to PIN",
+  "worksOfflineHint": "Works offline after your first sign-in",
+  "offlineSignInBanner": "Offline · Signing in from saved phone credentials",
+  "enterStaffPin": "Enter 6-digit staff PIN",
+  "signInWithPin": "Sign in with PIN",
+  "pinSetupNeeded": "Sign in with your phone number and password once on this phone before using Quick PIN.",
+  "accountLockedTitle": "Account locked for safety",
+  "askOwnerHelp": "Ask Owner / Help",
+  "tooManyTriesTitle": "Too many sign-in tries",
+  "tryAgainInSeconds": "Try again in {seconds}s",
+  "@tryAgainInSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "screenLockedTitle": "Screen locked",
+  "enterPinToContinue": "Enter your PIN to continue",
+  "enterPasswordToContinue": "Enter your password to continue",
+  "unlockWithPassword": "Use password instead",
+  "unlockWithPin": "Use PIN instead",
+  "switchUserOrSignOut": "Switch user or sign out",
+  "selectStaffMember": "Select staff member",
+  "clearLabel": "Clear",
+  "switchBranchTitle": "Switch branch",
+  "switchBranchSubtitle": "Data & register switch cleanly per branch",
+  "notificationsTitle": "Notifications",
+  "markAllRead": "Mark all read",
+  "notificationsFilterUnread": "Unread ({count})",
+  "@notificationsFilterUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationsFilterAll": "All ({count})",
+  "@notificationsFilterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationsEmptyTitle": "You're all caught up",
+  "notificationsEmptyUnread": "No unread notifications right now.",
+  "notificationsEmptyAll": "Alerts for stock, khata promises, and sync will appear here.",
+  "moreCashRegister": "Cash Register & Shifts",
+  "moreExpenses": "Expenses",
+  "moreReportsExports": "Reports & Exports",
+  "moreStaffRoles": "Staff & Roles",
+  "moreSubscriptionPlan": "Subscription & Plan",
+  "moreSyncCenter": "Sync Center",
+  "morePrinterSettings": "Printer & Settings",
+  "moreHelpSupport": "Help & Support",
+  "moreLockScreen": "Lock screen",
+  "moreSignOut": "Sign out",
+  "signOutConfirmTitle": "Sign out?",
+  "signOutConfirmMessage": "You can sign back in with your phone or PIN.",
+  "onlineLabel": "Online",
+  "syncCenterTitle": "Sync Center",
+  "syncNowAction": "Sync now",
+  "waitingToUploadHeader": "WAITING TO UPLOAD",
+  "syncAllCaughtUpTitle": "Everything is synced",
+  "syncAllCaughtUpSubtitle": "All local sales and khata records match the server.",
+  "reviewAction": "Review",
+  "subscriptionEndedTitle": "Your subscription has ended",
+  "subscriptionSuspendedTitle": "Your account is suspended",
+  "subscriptionCancelledTitle": "Your subscription was cancelled",
+  "subscriptionSafeHint": "Your shop records stay completely safe on our servers. Renew your plan to keep billing and syncing.",
+  "subscriptionRefreshPaid": "I have paid, refresh",
+  "subscriptionCallSupport": "Call support",
+  "subscriptionWhatsApp": "WhatsApp",
+  "subscriptionReadOnlyBanner": "Read-only mode · Grace period",
+  "subscriptionEndsBanner": "Subscription ends {when}",
+  "@subscriptionEndsBanner": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "renewAction": "Renew",
+  "noAccessTitle": "No access",
+  "noAccessDefaultMessage": "You do not have permission to open this section. Ask the business owner if you need it.",
+  "goToHomeAction": "Go to Home",
+  "clearCartAction": "Clear",
+  "changeAction": "Change",
+  "removeAction": "Remove",
+  "addDiscountAction": "Add discount",
+  "holdBillAction": "Hold bill",
+  "heldBillsTitle": "Held bills",
+  "paymentTitle": "Payment",
+  "amountDueLabel": "Amount due",
+  "splitPaymentLabel": "Split payment",
+  "changeToGiveLabel": "Change to give",
+  "completeSaleAction": "Complete sale",
+  "allowAnywayOwnerAction": "Allow anyway (owner)",
+  "creditLimitReachedTitle": "Credit limit reached",
+  "notSyncedYetLabel": "Not synced yet",
+  "scanBarcodeTitle": "Scan barcode",
+  "barcodeNotFoundMessage": "Unknown barcode: {code}",
+  "@barcodeNotFoundMessage": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  }
 }

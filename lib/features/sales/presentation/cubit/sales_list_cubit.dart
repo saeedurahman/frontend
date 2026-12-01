@@ -56,9 +56,12 @@ class SalesListCubit extends Cubit<SalesListState>
     final now = DateTime.now();
     _dateTo = DateTime(now.year, now.month, now.day, 23, 59, 59);
     _dateFrom = _dateTo.subtract(const Duration(days: 6));
-    final selector = sl<BranchSelectorCubit>().state;
-    _branchId = selector.isInitialized && selector.selectedBranchId != null
-        ? selector.selectedBranchId
+    final selector = sl.isRegistered<BranchSelectorCubit>()
+        ? sl<BranchSelectorCubit>().state
+        : null;
+    _branchId = (selector?.isInitialized ?? false) &&
+            selector?.selectedBranchId != null
+        ? selector!.selectedBranchId
         : (await _authLocal.getCachedUser())?.branchId;
     await loadSales();
   }

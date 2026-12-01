@@ -1,5 +1,6 @@
 import 'package:frantend/core/tax/tax_settings_store.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
@@ -27,6 +28,7 @@ import 'package:frantend/core/platform/app_window_service.dart';
 import 'package:frantend/core/platform/barcode_scanner_service.dart';
 import 'package:frantend/core/platform/file_saver_service.dart';
 import 'package:frantend/core/platform/file_share_service.dart';
+import 'package:frantend/core/platform/haptics_service.dart';
 import 'package:frantend/core/platform/image_picker_service.dart';
 import 'package:frantend/core/platform/printer_service.dart';
 import 'package:frantend/core/platform/secure_key_store.dart';
@@ -149,12 +151,15 @@ void registerFoundationServices(GetIt sl) {
   once<PrinterService>(() => const WindowsPrinterService());
   once<FileSaverService>(() => const WindowsFileSaverService());
   once<FileShareService>(
-    () => DesktopFileShareService(sl<FileSaverService>()),
+    () => (Platform.isAndroid || Platform.isIOS)
+        ? const MobileFileShareService()
+        : DesktopFileShareService(sl<FileSaverService>()),
   );
   once<AppWindowService>(() => WindowsAppWindowService());
   once<BarcodeScannerService>(() => KeyboardWedgeBarcodeScanner());
   once<UrlLauncherService>(() => const WindowsUrlLauncherService());
   once<ImagePickerService>(() => const WindowsImagePickerService());
+  once<HapticsService>(() => const SystemHapticsService());
 
   // ── Identity ─────────────────────────────────────────────────────────
   once<IdGenerator>(() => UuidIdGenerator());

@@ -370,6 +370,9 @@ class FakePhoneShare implements FileShareService {
     shared.add(fileName);
     return const SharedFile(shared: true);
   }
+
+  @override
+  Future<bool> shareText(String text, {String? subject}) async => true;
 }
 
 // ── repository ───────────────────────────────────────────────────────────
