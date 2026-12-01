@@ -348,6 +348,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Offline · as of'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Older entries need internet'),
+      200,
+    );
     expect(find.text('Older entries need internet'), findsOneWidget);
 
     await supCubit.close();

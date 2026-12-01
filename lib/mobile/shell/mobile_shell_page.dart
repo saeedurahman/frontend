@@ -8,6 +8,7 @@ import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/design/design.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/localization/app_localizations.dart';
+import 'package:frantend/core/network/dio_client.dart';
 import 'package:frantend/core/permissions/user_access.dart';
 import 'package:frantend/core/router/route_guards.dart';
 import 'package:frantend/core/security/idle_lock_service.dart';
@@ -20,17 +21,24 @@ import 'package:frantend/features/auth/data/models/user_model.dart';
 import 'package:frantend/features/branches/presentation/cubit/branch_selector_cubit.dart';
 import 'package:frantend/features/branches/presentation/cubit/branch_selector_state.dart';
 import 'package:frantend/features/customers/presentation/cubit/customers_list_cubit.dart';
+import 'package:frantend/features/dashboard/data/datasources/dashboard_remote_datasource.dart';
+import 'package:frantend/features/dashboard/domain/usecases/get_dashboard_summary_usecase.dart';
+import 'package:frantend/features/inventory/data/expiry_report.dart';
 import 'package:frantend/features/khata/data/khata_repository.dart';
+import 'package:frantend/features/khata/domain/khata_events.dart';
 import 'package:frantend/features/khata/presentation/cubit/khata_hub_cubit.dart';
 import 'package:frantend/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:frantend/features/notifications/presentation/cubit/notifications_state.dart';
 import 'package:frantend/features/pos/presentation/cubit/customer_picker_cubit.dart';
 import 'package:frantend/features/pos/presentation/cubit/pos_cubit.dart';
+import 'package:frantend/features/reports/data/datasources/reports_remote_datasource.dart';
 import 'package:frantend/features/sales/presentation/cubit/sales_list_cubit.dart';
 import 'package:frantend/features/suppliers/presentation/cubit/suppliers_list_cubit.dart';
 import 'package:frantend/features/subscription/presentation/contact_launcher.dart';
 import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
 import 'package:frantend/mobile/features/access/mobile_no_access_page.dart';
+import 'package:frantend/mobile/features/dashboard/mobile_dashboard_cubit.dart';
+import 'package:frantend/mobile/features/dashboard/mobile_dashboard_view.dart';
 import 'package:frantend/mobile/features/home/mobile_home_view.dart';
 import 'package:frantend/mobile/features/khata/mobile_khata_hub_view.dart';
 import 'package:frantend/mobile/features/notifications/mobile_notifications_page.dart';
@@ -61,6 +69,7 @@ class MobileShellPage extends StatefulWidget {
     this.customerPickerCubit,
     this.salesListCubit,
     this.khataHubCubit,
+    this.dashboardCubit,
     this.syncStatusSource,
     this.idleLockService,
     this.preferencesStorage,
@@ -81,6 +90,7 @@ class MobileShellPage extends StatefulWidget {
   final CustomerPickerCubit? customerPickerCubit;
   final SalesListCubit? salesListCubit;
   final KhataHubCubit? khataHubCubit;
+  final MobileDashboardCubit? dashboardCubit;
   final SyncStatusSource? syncStatusSource;
   final IdleLockService? idleLockService;
   final PreferencesStorage? preferencesStorage;
@@ -101,7 +111,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
 
   late final BranchSelectorCubit? _branchCubit =
       widget.branchSelectorCubit ??
-      (sl.isRegistered<BranchSelectorCubit>() ? sl<BranchSelectorCubit>() : null);
+      (sl.isRegistered<BranchSelectorCubit>()
+          ? sl<BranchSelectorCubit>()
+          : null);
   late final NotificationsCubit? _notifCubit =
       widget.notificationsCubit ??
       (sl.isRegistered<NotificationsCubit>() ? sl<NotificationsCubit>() : null);
@@ -109,7 +121,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
       widget.subscriptionCubit ??
       (sl.isRegistered<SubscriptionCubit>() ? sl<SubscriptionCubit>() : null);
   late final PosCubit? _ownedPosCubit =
-      widget.posCubit == null && sl.isRegistered<PosCubit>() ? sl<PosCubit>() : null;
+      widget.posCubit == null && sl.isRegistered<PosCubit>()
+      ? sl<PosCubit>()
+      : null;
   late final CustomersListCubit? _ownedCustomersCubit =
       widget.customersCubit == null && sl.isRegistered<CustomersListCubit>()
       ? sl<CustomersListCubit>()
@@ -132,6 +146,29 @@ class _MobileShellPageState extends State<MobileShellPage> {
               : null,
         )
       : null;
+  late final MobileDashboardCubit? _ownedDashboardCubit =
+      widget.dashboardCubit == null &&
+          sl.isRegistered<GetDashboardSummaryUseCase>() &&
+          sl.isRegistered<DashboardRemoteDataSource>() &&
+          sl.isRegistered<ReportsRemoteDataSource>() &&
+          sl.isRegistered<DioClient>() &&
+          sl.isRegistered<KhataEvents>()
+      ? MobileDashboardCubit(
+          getDashboardSummary: sl<GetDashboardSummaryUseCase>(),
+          dashboardRemote: sl<DashboardRemoteDataSource>(),
+          reportsRemote: sl<ReportsRemoteDataSource>(),
+          loadExpiryReport: ({required int withinDays, String? branchId}) =>
+              ExpiryReportApi(
+                sl<DioClient>().dio,
+              ).load(withinDays: withinDays, branchId: branchId),
+          khataEvents: sl<KhataEvents>(),
+          probe: sl.isRegistered<ConnectivityProbe>()
+              ? sl<ConnectivityProbe>()
+              : null,
+          initialAccess: _resolveAccess(),
+          initialBranchId: _branchCubit?.state.selectedBranchId,
+        )
+      : null;
 
   PosCubit? get _posCubit => widget.posCubit ?? _ownedPosCubit;
   CustomersListCubit? get _customersCubit =>
@@ -142,6 +179,8 @@ class _MobileShellPageState extends State<MobileShellPage> {
       widget.salesListCubit ?? _ownedSalesListCubit;
   KhataHubCubit? get _khataHubCubit =>
       widget.khataHubCubit ?? _ownedKhataHubCubit;
+  MobileDashboardCubit? get _dashboardCubit =>
+      widget.dashboardCubit ?? _ownedDashboardCubit;
 
   late final SyncStatusSource _syncSource =
       widget.syncStatusSource ??
@@ -172,6 +211,7 @@ class _MobileShellPageState extends State<MobileShellPage> {
     unawaited(_ownedSuppliersCubit?.close() ?? Future<void>.value());
     unawaited(_ownedSalesListCubit?.close() ?? Future<void>.value());
     unawaited(_ownedKhataHubCubit?.close() ?? Future<void>.value());
+    unawaited(_ownedDashboardCubit?.close() ?? Future<void>.value());
     super.dispose();
   }
 
@@ -195,12 +235,12 @@ class _MobileShellPageState extends State<MobileShellPage> {
   }
 
   AppSyncState _mapSyncState(SyncStatus status) => switch (status.kind) {
-        SyncStatusKind.online => AppSyncState.allSynced,
-        SyncStatusKind.offline => AppSyncState.offline,
-        SyncStatusKind.syncing => AppSyncState.syncing,
-        SyncStatusKind.pending => AppSyncState.pending,
-        SyncStatusKind.failed => AppSyncState.failed,
-      };
+    SyncStatusKind.online => AppSyncState.allSynced,
+    SyncStatusKind.offline => AppSyncState.offline,
+    SyncStatusKind.syncing => AppSyncState.syncing,
+    SyncStatusKind.pending => AppSyncState.pending,
+    SyncStatusKind.failed => AppSyncState.failed,
+  };
 
   Future<void> _handleSignOut() async {
     final l10n = AppLocalizations.of(context);
@@ -239,7 +279,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
       return;
     }
     if (action == MobileMoreAction.subscription) {
-      _showSubscriptionSheet(_subscriptionCubit?.state ?? const SubscriptionState());
+      _showSubscriptionSheet(
+        _subscriptionCubit?.state ?? const SubscriptionState(),
+      );
       return;
     }
     final name = switch (action) {
@@ -254,7 +296,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
     };
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$name opens in the next section')));
+      ..showSnackBar(
+        SnackBar(content: Text('$name opens in the next section')),
+      );
   }
 
   void _openSyncCenter() {
@@ -292,7 +336,10 @@ class _MobileShellPageState extends State<MobileShellPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Subscription & Plan', style: AppDesignTypography.headlineSm),
+              Text(
+                'Subscription & Plan',
+                style: AppDesignTypography.headlineSm,
+              ),
               const SizedBox(height: AppDesignSpacing.xs),
               Text(
                 '$planName · $statusText',
@@ -310,7 +357,8 @@ class _MobileShellPageState extends State<MobileShellPage> {
                           label: 'WhatsApp',
                           leadingIcon: AppIcons.whatsapp,
                           variant: AppButtonVariant.primary,
-                          onPressed: () => unawaited(defaultUrlOpener(whatsapp)),
+                          onPressed: () =>
+                              unawaited(defaultUrlOpener(whatsapp)),
                         ),
                       ),
                     if (whatsapp != null && call != null)
@@ -359,10 +407,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
         ? _activeTab
         : visibleTabs.first;
     final showBell = MobileAccessMap.canViewNotifications(access);
-    final shopName =
-        (_cachedUser?.businessSlug?.trim().isNotEmpty == true)
-            ? _cachedUser!.businessSlug!.trim()
-            : AppBrand.current.shortName;
+    final shopName = (_cachedUser?.businessSlug?.trim().isNotEmpty == true)
+        ? _cachedUser!.businessSlug!.trim()
+        : AppBrand.current.shortName;
 
     return StreamBuilder<SyncStatus>(
       initialData: _syncSource.current,
@@ -393,33 +440,38 @@ class _MobileShellPageState extends State<MobileShellPage> {
                         unreadNotificationCount: unreadCount,
                         hasUnreadNotifications: unreadCount > 0,
                         showBranchChevron: resolvedBranchState.canSwitch,
-                        onBranchTap: resolvedBranchState.canSwitch &&
+                        onBranchTap:
+                            resolvedBranchState.canSwitch &&
                                 _branchCubit != null
                             ? () => showMobileBranchSelectorSheet(
-                                  context: context,
-                                  branchState: resolvedBranchState,
-                                  onSelectBranch: (branchId) {
-                                    _branchCubit.selectBranch(branchId);
-                                    if (_posCubit != null) {
-                                      unawaited(
-                                        _posCubit!.switchBranch(branchId),
-                                      );
-                                    }
-                                    if (_khataHubCubit != null) {
-                                      unawaited(
-                                        _khataHubCubit!
-                                            .onBranchChanged(branchId),
-                                      );
-                                    }
-                                  },
-                                )
+                                context: context,
+                                branchState: resolvedBranchState,
+                                onSelectBranch: (branchId) {
+                                  _branchCubit.selectBranch(branchId);
+                                  if (_posCubit != null) {
+                                    unawaited(
+                                      _posCubit!.switchBranch(branchId),
+                                    );
+                                  }
+                                  if (_khataHubCubit != null) {
+                                    unawaited(
+                                      _khataHubCubit!.onBranchChanged(branchId),
+                                    );
+                                  }
+                                  if (_dashboardCubit != null) {
+                                    unawaited(
+                                      _dashboardCubit!.setBranch(branchId),
+                                    );
+                                  }
+                                },
+                              )
                             : null,
                         onSyncTap: _openSyncCenter,
-                        onNotificationsTap:
-                            showBell ? _openNotifications : null,
-                        onProfileTap: () => setState(
-                          () => _activeTab = AppMobileNavTab.more,
-                        ),
+                        onNotificationsTap: showBell
+                            ? _openNotifications
+                            : null,
+                        onProfileTap: () =>
+                            setState(() => _activeTab = AppMobileNavTab.more),
                       ),
                       MobileShellBanners(
                         syncStatus: syncStatus,
@@ -429,10 +481,9 @@ class _MobileShellPageState extends State<MobileShellPage> {
                       ),
                       Expanded(
                         child: IndexedStack(
-                          index: visibleTabs.indexOf(currentTab).clamp(
-                                0,
-                                visibleTabs.length - 1,
-                              ),
+                          index: visibleTabs
+                              .indexOf(currentTab)
+                              .clamp(0, visibleTabs.length - 1),
                           children: [
                             for (final tab in visibleTabs)
                               _buildTabBody(
@@ -508,7 +559,8 @@ class _MobileShellPageState extends State<MobileShellPage> {
           initialGrid: widget.initialGrid,
           preferences: widget.preferencesStorage,
           counterName: branchName,
-          branchId: widget.branchSelectorCubit?.state.selectedBranchId ??
+          branchId:
+              widget.branchSelectorCubit?.state.selectedBranchId ??
               (_branchCubit?.state.selectedBranchId),
           userAccess: access,
           customerPickerCubit: widget.customerPickerCubit,
@@ -533,8 +585,11 @@ class _MobileShellPageState extends State<MobileShellPage> {
           signOutError: _signOutError,
           onActionTap: _handleMoreAction,
           onLockScreen: () {
-            final service = widget.idleLockService ??
-                (sl.isRegistered<IdleLockService>() ? sl<IdleLockService>() : null);
+            final service =
+                widget.idleLockService ??
+                (sl.isRegistered<IdleLockService>()
+                    ? sl<IdleLockService>()
+                    : null);
             service?.lock();
           },
           onSignOut: () => unawaited(_handleSignOut()),
@@ -552,14 +607,51 @@ class _MobileShellPageState extends State<MobileShellPage> {
         return _ModuleComingSoonView(
           illustration: AppIllustrations.emptyLedger,
           title: 'Khata Ledger',
-          subtitle: 'Sign in with a shop account to view customer and supplier khata.',
+          subtitle:
+              'Sign in with a shop account to view customer and supplier khata.',
           onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
         );
       case AppMobileNavTab.dashboard:
+        final dashCubit = _dashboardCubit;
+        if (dashCubit != null) {
+          return MobileDashboardView(
+            cubit: dashCubit,
+            access: access,
+            autoLoad: widget.dashboardCubit == null,
+            branches: _branchCubit?.state.availableBranches ?? const [],
+            canSwitchBranch: _branchCubit?.state.canSwitch ?? false,
+            onOpenKhata: visibleTabs.contains(AppMobileNavTab.khata)
+                ? (type) {
+                    unawaited(
+                      _khataHubCubit?.setTab(type) ?? Future<void>.value(),
+                    );
+                    setState(() => _activeTab = AppMobileNavTab.khata);
+                  }
+                : null,
+            onNewSale: visibleTabs.contains(AppMobileNavTab.home)
+                ? () => setState(() => _activeTab = AppMobileNavTab.home)
+                : null,
+            onViewSales: visibleTabs.contains(AppMobileNavTab.sales)
+                ? () => setState(() => _activeTab = AppMobileNavTab.sales)
+                : null,
+            onOpenSyncCenter: _openSyncCenter,
+            onSelectBranch: (branchId) {
+              if (branchId != null) {
+                _branchCubit?.selectBranch(branchId);
+                if (_posCubit != null) {
+                  unawaited(_posCubit!.switchBranch(branchId));
+                }
+                if (_khataHubCubit != null) {
+                  unawaited(_khataHubCubit!.onBranchChanged(branchId));
+                }
+              }
+            },
+          );
+        }
         return _ModuleComingSoonView(
           illustration: AppIllustrations.emptyCatalog,
           title: 'Shop Dashboard',
-          subtitle: 'Daily totals, trends, and alerts unlock in Phase M4.',
+          subtitle: 'Sign in with a shop account to view your dashboard.',
           onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
         );
       case AppMobileNavTab.sales:
@@ -573,7 +665,8 @@ class _MobileShellPageState extends State<MobileShellPage> {
         return _ModuleComingSoonView(
           illustration: AppIllustrations.emptyCatalog,
           title: 'Sales History',
-          subtitle: 'Sign in with a shop account to view synced and pending sales.',
+          subtitle:
+              'Sign in with a shop account to view synced and pending sales.',
           onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
         );
     }

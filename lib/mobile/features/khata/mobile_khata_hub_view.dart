@@ -10,11 +10,15 @@ import 'package:frantend/features/khata/data/khata_remote_datasource.dart';
 import 'package:frantend/features/khata/data/models/khata_p1_models.dart';
 import 'package:frantend/features/khata/domain/khata_format.dart';
 import 'package:frantend/features/khata/domain/party_type.dart';
+import 'package:frantend/features/khata/domain/text/khata_settings_text.dart';
 import 'package:frantend/features/khata/domain/text/khata_ui_text.dart';
 import 'package:frantend/features/khata/presentation/cubit/khata_hub_cubit.dart';
+import 'package:frantend/features/khata/presentation/cubit/khata_message_cubit.dart';
 import 'package:frantend/mobile/features/home/mobile_pay_supplier_sheet.dart';
 import 'package:frantend/mobile/features/home/mobile_receive_payment_sheet.dart';
+import 'package:frantend/mobile/features/khata/mobile_khata_settings_pages.dart';
 import 'package:frantend/mobile/features/khata/mobile_party_detail_page.dart';
+import 'package:frantend/mobile/features/khata/mobile_reminder_sheet.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 
 /// M3-S1 Khata Hub screen: `To receive` / `To pay` summary cards with aging
@@ -213,18 +217,76 @@ class _MobileKhataHubViewState extends State<MobileKhataHubView> {
     if (mounted) widget.cubit.refresh();
   }
 
-  void _handleRemindParty(PartyType type, HubRow row) {
+  Future<void> _handleRemindParty(PartyType type, HubRow row) async {
     if (widget.onRemindParty != null) {
       widget.onRemindParty!(type, row);
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('WhatsApp reminder for ${row.name} unlocks in M3-S3'),
+    final sent = await MobileReminderSheet.show(
+      context,
+      request: MessageRequest(
+        partyType: type,
+        partyId: row.id,
+        name: row.name,
+        phone: row.phone,
+        branchId: widget.cubit.branchId,
+        knownDue: row.balanceOwed,
+      ),
+    );
+    if (sent && mounted) widget.cubit.refresh();
+  }
+
+  Future<void> _openKhataSettings() async {
+    await showAppBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppDesignSpacing.md,
+          AppDesignSpacing.sm,
+          AppDesignSpacing.md,
+          AppDesignSpacing.md + MediaQuery.viewPaddingOf(ctx).bottom,
         ),
-      );
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Khata settings',
+                    style: AppDesignTypography.headlineSm,
+                  ),
+                ),
+                AppIconCircleButton(
+                  icon: AppIcons.close,
+                  semanticLabel: KhataUiText.close,
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppDesignSpacing.sm),
+            AppButton(
+              label: KhataSettingsText.paymentsTitle,
+              variant: AppButtonVariant.secondary,
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                MobilePaymentDetailsPage.open(context);
+              },
+            ),
+            const SizedBox(height: AppDesignSpacing.xs),
+            AppButton(
+              label: KhataSettingsText.messagesTitle,
+              variant: AppButtonVariant.secondary,
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                MobileKhataMessagesPage.open(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -253,7 +315,10 @@ class _MobileKhataHubViewState extends State<MobileKhataHubView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _HeaderRow(state: state),
+                      _HeaderRow(
+                        state: state,
+                        onSettingsTap: _openKhataSettings,
+                      ),
                       const SizedBox(height: AppDesignSpacing.sm),
                       _SummaryRow(
                         state: state,
@@ -439,9 +504,10 @@ class _MobileKhataHubViewState extends State<MobileKhataHubView> {
 }
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.state});
+  const _HeaderRow({required this.state, required this.onSettingsTap});
 
   final KhataHubState state;
+  final VoidCallback onSettingsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -461,6 +527,12 @@ class _HeaderRow extends StatelessWidget {
             label: 'All branches',
             tone: AppStatusTone.info,
           ),
+        const SizedBox(width: AppDesignSpacing.xs),
+        AppIconCircleButton(
+          icon: AppIcons.settings,
+          semanticLabel: 'Khata settings',
+          onPressed: onSettingsTap,
+        ),
       ],
     );
   }

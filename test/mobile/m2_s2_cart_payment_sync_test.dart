@@ -335,7 +335,8 @@ void main() {
         _wrapMobile(MobileSalesTabView(cubit: rig.salesListCubit, autoInit: false)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Not synced yet'), findsOneWidget);
+      // Filter chip + queued sale row badge.
+      expect(find.text('Not synced yet'), findsNWidgets(2));
 
       // Bring connection back online and run TWO consecutive sync passes.
       late ({int serverSalesCount, String panadolStock, String zahidBalance}) res;
@@ -347,7 +348,8 @@ void main() {
       expect(res.serverSalesCount, 1);
       expect(Decimal.parse(res.panadolStock), Decimal.fromInt(119));
       expect(Decimal.parse(res.zahidBalance), Decimal.fromInt(-301));
-      expect(find.text('Not synced yet'), findsNothing);
+      // Only the filter chip remains after sync.
+      expect(find.text('Not synced yet'), findsOneWidget);
 
       await tester.runAsync(() async {
         final remainingOps = await rig.store.ops(statuses: OutboxStatus.unfinished);

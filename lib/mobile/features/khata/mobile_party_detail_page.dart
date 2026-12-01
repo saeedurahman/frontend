@@ -22,12 +22,16 @@ import 'package:frantend/features/khata/domain/manual_entry.dart';
 import 'package:frantend/features/khata/domain/party_type.dart';
 import 'package:frantend/features/khata/domain/text/entry_text.dart';
 import 'package:frantend/features/khata/domain/text/khata_ui_text.dart';
+import 'package:frantend/features/khata/domain/text/statement_text.dart';
+import 'package:frantend/features/khata/presentation/cubit/khata_message_cubit.dart';
 import 'package:frantend/features/khata/presentation/cubit/party_khata_cubit.dart';
 import 'package:frantend/features/khata/presentation/cubit/supplier_ledger_cubit.dart';
 import 'package:frantend/features/khata/presentation/utils/ledger_line.dart';
 import 'package:frantend/mobile/features/home/mobile_pay_supplier_sheet.dart';
 import 'package:frantend/mobile/features/home/mobile_receive_payment_sheet.dart';
 import 'package:frantend/mobile/features/khata/mobile_khata_entry_sheets.dart';
+import 'package:frantend/mobile/features/khata/mobile_reminder_sheet.dart';
+import 'package:frantend/mobile/features/khata/mobile_statement_page.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 
 /// M3-S2 Customer & Supplier Detail Page with header balance + credit limit,
@@ -212,6 +216,34 @@ class _MobilePartyDetailPageState extends State<MobilePartyDetailPage> {
     if (ok && mounted) {
       await _khataCubit?.load();
     }
+  }
+
+  Future<void> _openRemind(Decimal owed) async {
+    final sent = await MobileReminderSheet.show(
+      context,
+      request: MessageRequest(
+        partyType: widget.partyType,
+        partyId: widget.partyId,
+        name: widget.partyName,
+        phone: widget.partyPhone,
+        branchId: widget.branchId,
+        knownDue: owed,
+      ),
+    );
+    if (sent && mounted) {
+      await _khataCubit?.load();
+    }
+  }
+
+  Future<void> _openStatement() async {
+    await MobileStatementPage.open(
+      context,
+      partyType: widget.partyType,
+      partyId: widget.partyId,
+      partyName: widget.partyName,
+      partyPhone: widget.partyPhone,
+      branchId: widget.branchId,
+    );
   }
 
   Future<void> _openEntriesMenu() async {
@@ -516,6 +548,8 @@ class _MobilePartyDetailPageState extends State<MobilePartyDetailPage> {
                     onPayOrReceive: _openPayOrReceive,
                     onPromise: _openPromise,
                     onNote: _openAddNote,
+                    onRemind: () => _openRemind(owed),
+                    onStatement: _openStatement,
                   ),
                   if (_khataCubit != null) ...[
                     const SizedBox(height: AppDesignSpacing.md12),
@@ -697,6 +731,8 @@ class _HeaderBalanceCard extends StatelessWidget {
     required this.onPayOrReceive,
     required this.onPromise,
     required this.onNote,
+    required this.onRemind,
+    required this.onStatement,
   });
 
   final bool isCustomer;
@@ -706,6 +742,8 @@ class _HeaderBalanceCard extends StatelessWidget {
   final VoidCallback onPayOrReceive;
   final VoidCallback onPromise;
   final VoidCallback onNote;
+  final VoidCallback onRemind;
+  final VoidCallback onStatement;
 
   @override
   Widget build(BuildContext context) {
@@ -795,6 +833,30 @@ class _HeaderBalanceCard extends StatelessWidget {
                   height: 44,
                   variant: AppButtonVariant.secondary,
                   onPressed: onNote,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppDesignSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'Remind',
+                  leadingIcon: AppIcons.whatsapp,
+                  height: 44,
+                  variant: AppButtonVariant.ghost,
+                  onPressed: onRemind,
+                ),
+              ),
+              const SizedBox(width: AppDesignSpacing.xs),
+              Expanded(
+                child: AppButton(
+                  label: StatementText.title,
+                  leadingIcon: AppIcons.share,
+                  height: 44,
+                  variant: AppButtonVariant.ghost,
+                  onPressed: onStatement,
                 ),
               ),
             ],
