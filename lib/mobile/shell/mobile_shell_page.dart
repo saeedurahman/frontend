@@ -1,0 +1,610 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:frantend/core/brand/app_brand.dart';
+import 'package:frantend/core/connectivity/connectivity_probe.dart';
+import 'package:frantend/core/design/design.dart';
+import 'package:frantend/core/di/injection.dart';
+import 'package:frantend/core/localization/app_localizations.dart';
+import 'package:frantend/core/permissions/user_access.dart';
+import 'package:frantend/core/router/route_guards.dart';
+import 'package:frantend/core/security/idle_lock_service.dart';
+import 'package:frantend/core/session/access_cubit.dart';
+import 'package:frantend/core/session/session_services.dart';
+import 'package:frantend/core/storage/preferences_storage.dart';
+import 'package:frantend/core/sync/sync_status.dart';
+import 'package:frantend/features/auth/data/datasources/auth_local_datasource.dart';
+import 'package:frantend/features/auth/data/models/user_model.dart';
+import 'package:frantend/features/branches/presentation/cubit/branch_selector_cubit.dart';
+import 'package:frantend/features/branches/presentation/cubit/branch_selector_state.dart';
+import 'package:frantend/features/customers/presentation/cubit/customers_list_cubit.dart';
+import 'package:frantend/features/khata/data/khata_repository.dart';
+import 'package:frantend/features/khata/presentation/cubit/khata_hub_cubit.dart';
+import 'package:frantend/features/notifications/presentation/cubit/notifications_cubit.dart';
+import 'package:frantend/features/notifications/presentation/cubit/notifications_state.dart';
+import 'package:frantend/features/pos/presentation/cubit/customer_picker_cubit.dart';
+import 'package:frantend/features/pos/presentation/cubit/pos_cubit.dart';
+import 'package:frantend/features/sales/presentation/cubit/sales_list_cubit.dart';
+import 'package:frantend/features/suppliers/presentation/cubit/suppliers_list_cubit.dart';
+import 'package:frantend/features/subscription/presentation/contact_launcher.dart';
+import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
+import 'package:frantend/mobile/features/access/mobile_no_access_page.dart';
+import 'package:frantend/mobile/features/home/mobile_home_view.dart';
+import 'package:frantend/mobile/features/khata/mobile_khata_hub_view.dart';
+import 'package:frantend/mobile/features/notifications/mobile_notifications_page.dart';
+import 'package:frantend/mobile/features/sales/mobile_sales_tab_view.dart';
+import 'package:frantend/mobile/features/sync/mobile_sync_center_page.dart';
+import 'package:frantend/mobile/shell/mobile_access_map.dart';
+import 'package:frantend/mobile/shell/mobile_banners.dart';
+import 'package:frantend/mobile/shell/mobile_branch_selector_sheet.dart';
+import 'package:frantend/mobile/shell/mobile_more_page.dart';
+import 'package:frantend/mobile/widgets/widgets.dart';
+import 'package:frantend/shared/widgets/layout/sign_out_flow.dart'
+    show pendingWorkMessage;
+
+/// Production permission-driven mobile shell for Pak Khata.
+/// Renders top bar (shop + branch chip, live sync indicator, bell), active
+/// module body, and permission-filtered bottom navigation.
+class MobileShellPage extends StatefulWidget {
+  const MobileShellPage({
+    super.key,
+    this.accessOverride,
+    this.userOverride,
+    this.branchSelectorCubit,
+    this.notificationsCubit,
+    this.subscriptionCubit,
+    this.posCubit,
+    this.customersCubit,
+    this.suppliersCubit,
+    this.customerPickerCubit,
+    this.salesListCubit,
+    this.khataHubCubit,
+    this.syncStatusSource,
+    this.idleLockService,
+    this.preferencesStorage,
+    this.onSignOut,
+    this.onOpenDebugGallery,
+    this.onOpenSyncCenterOverride,
+    this.initialGrid,
+  });
+
+  final UserAccess? accessOverride;
+  final UserModel? userOverride;
+  final BranchSelectorCubit? branchSelectorCubit;
+  final NotificationsCubit? notificationsCubit;
+  final SubscriptionCubit? subscriptionCubit;
+  final PosCubit? posCubit;
+  final CustomersListCubit? customersCubit;
+  final SuppliersListCubit? suppliersCubit;
+  final CustomerPickerCubit? customerPickerCubit;
+  final SalesListCubit? salesListCubit;
+  final KhataHubCubit? khataHubCubit;
+  final SyncStatusSource? syncStatusSource;
+  final IdleLockService? idleLockService;
+  final PreferencesStorage? preferencesStorage;
+  final Future<String?> Function()? onSignOut;
+  final VoidCallback? onOpenDebugGallery;
+  final VoidCallback? onOpenSyncCenterOverride;
+  final bool? initialGrid;
+
+  @override
+  State<MobileShellPage> createState() => _MobileShellPageState();
+}
+
+class _MobileShellPageState extends State<MobileShellPage> {
+  AppMobileNavTab _activeTab = AppMobileNavTab.home;
+  UserModel? _cachedUser;
+  String? _signOutError;
+  bool _signingOut = false;
+
+  late final BranchSelectorCubit? _branchCubit =
+      widget.branchSelectorCubit ??
+      (sl.isRegistered<BranchSelectorCubit>() ? sl<BranchSelectorCubit>() : null);
+  late final NotificationsCubit? _notifCubit =
+      widget.notificationsCubit ??
+      (sl.isRegistered<NotificationsCubit>() ? sl<NotificationsCubit>() : null);
+  late final SubscriptionCubit? _subscriptionCubit =
+      widget.subscriptionCubit ??
+      (sl.isRegistered<SubscriptionCubit>() ? sl<SubscriptionCubit>() : null);
+  late final PosCubit? _ownedPosCubit =
+      widget.posCubit == null && sl.isRegistered<PosCubit>() ? sl<PosCubit>() : null;
+  late final CustomersListCubit? _ownedCustomersCubit =
+      widget.customersCubit == null && sl.isRegistered<CustomersListCubit>()
+      ? sl<CustomersListCubit>()
+      : null;
+  late final SuppliersListCubit? _ownedSuppliersCubit =
+      widget.suppliersCubit == null && sl.isRegistered<SuppliersListCubit>()
+      ? sl<SuppliersListCubit>()
+      : null;
+  late final SalesListCubit? _ownedSalesListCubit =
+      widget.salesListCubit == null && sl.isRegistered<SalesListCubit>()
+      ? sl<SalesListCubit>()
+      : null;
+  late final KhataHubCubit? _ownedKhataHubCubit =
+      widget.khataHubCubit == null && sl.isRegistered<KhataRepository>()
+      ? KhataHubCubit(
+          sl<KhataRepository>(),
+          branchId: _branchCubit?.state.selectedBranchId,
+          probe: sl.isRegistered<ConnectivityProbe>()
+              ? sl<ConnectivityProbe>()
+              : null,
+        )
+      : null;
+
+  PosCubit? get _posCubit => widget.posCubit ?? _ownedPosCubit;
+  CustomersListCubit? get _customersCubit =>
+      widget.customersCubit ?? _ownedCustomersCubit;
+  SuppliersListCubit? get _suppliersCubit =>
+      widget.suppliersCubit ?? _ownedSuppliersCubit;
+  SalesListCubit? get _salesListCubit =>
+      widget.salesListCubit ?? _ownedSalesListCubit;
+  KhataHubCubit? get _khataHubCubit =>
+      widget.khataHubCubit ?? _ownedKhataHubCubit;
+
+  late final SyncStatusSource _syncSource =
+      widget.syncStatusSource ??
+      (sl.isRegistered<SyncStatusSource>()
+          ? sl<SyncStatusSource>()
+          : const StubSyncStatusSource());
+
+  @override
+  void initState() {
+    super.initState();
+    _cachedUser = widget.userOverride;
+    if (_cachedUser == null && sl.isRegistered<AuthLocalDataSource>()) {
+      unawaited(
+        sl<AuthLocalDataSource>().getCachedUser().then((user) {
+          if (mounted && user != null) setState(() => _cachedUser = user);
+        }),
+      );
+    }
+    if (_ownedPosCubit != null) {
+      unawaited(_ownedPosCubit.init());
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownedPosCubit?.close() ?? Future<void>.value());
+    unawaited(_ownedCustomersCubit?.close() ?? Future<void>.value());
+    unawaited(_ownedSuppliersCubit?.close() ?? Future<void>.value());
+    unawaited(_ownedSalesListCubit?.close() ?? Future<void>.value());
+    unawaited(_ownedKhataHubCubit?.close() ?? Future<void>.value());
+    super.dispose();
+  }
+
+  UserAccess _resolveAccess() {
+    if (widget.accessOverride != null) return widget.accessOverride!;
+    if (sl.isRegistered<AccessCubit>()) {
+      final live = sl<AccessCubit>().state.access;
+      if (live != UserAccess.none) return live;
+    }
+    if (sl.isRegistered<AuthGuard>()) {
+      final guarded = sl<AuthGuard>().access;
+      if (guarded != UserAccess.none) return guarded;
+    }
+    final user = _cachedUser;
+    if (user == null) return UserAccess.none;
+    return UserAccess(
+      role: user.role,
+      roles: user.roles,
+      permissionKeys: user.permissionKeys,
+    );
+  }
+
+  AppSyncState _mapSyncState(SyncStatus status) => switch (status.kind) {
+        SyncStatusKind.online => AppSyncState.allSynced,
+        SyncStatusKind.offline => AppSyncState.offline,
+        SyncStatusKind.syncing => AppSyncState.syncing,
+        SyncStatusKind.pending => AppSyncState.pending,
+        SyncStatusKind.failed => AppSyncState.failed,
+      };
+
+  Future<void> _handleSignOut() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: l10n?.signOutConfirmTitle ?? 'Sign out?',
+      message:
+          l10n?.signOutConfirmMessage ??
+          'You can sign back in with your phone or PIN.',
+      confirmLabel: l10n?.moreSignOut ?? 'Sign out',
+      destructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _signingOut = true;
+      _signOutError = null;
+    });
+    String? blockedMsg;
+    if (widget.onSignOut != null) {
+      blockedMsg = await widget.onSignOut!();
+    } else {
+      final blocked = await SessionServices.logout();
+      if (blocked != null) blockedMsg = pendingWorkMessage(blocked);
+    }
+    if (!mounted) return;
+    setState(() {
+      _signingOut = false;
+      _signOutError = blockedMsg;
+    });
+  }
+
+  void _handleMoreAction(MobileMoreAction action) {
+    if (action == MobileMoreAction.syncCenter) {
+      _openSyncCenter();
+      return;
+    }
+    if (action == MobileMoreAction.subscription) {
+      _showSubscriptionSheet(_subscriptionCubit?.state ?? const SubscriptionState());
+      return;
+    }
+    final name = switch (action) {
+      MobileMoreAction.cashRegister => 'Cash Register',
+      MobileMoreAction.expenses => 'Expenses',
+      MobileMoreAction.reports => 'Reports & Exports',
+      MobileMoreAction.staff => 'Staff & Roles',
+      MobileMoreAction.subscription => 'Subscription & Plan',
+      MobileMoreAction.syncCenter => 'Sync Center',
+      MobileMoreAction.printerSettings => 'Printer & Settings',
+      MobileMoreAction.helpSupport => 'Help & Support',
+    };
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('$name opens in the next section')));
+  }
+
+  void _openSyncCenter() {
+    if (widget.onOpenSyncCenterOverride != null) {
+      widget.onOpenSyncCenterOverride!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MobileSyncCenterPage(syncStatusSource: _syncSource),
+      ),
+    );
+  }
+
+  Future<void> _showSubscriptionSheet(SubscriptionState subState) async {
+    final call = ContactLinks.call(subState.contact);
+    final whatsapp = ContactLinks.whatsapp(subState.contact);
+    final planName = subState.status?.planName ?? 'Standard';
+    final statusText = subState.isGraceReadOnly
+        ? 'Read-only grace period'
+        : subState.daysLeft != null
+        ? '${subState.daysLeft} days remaining'
+        : (subState.status?.status ?? 'Active');
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppDesignColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppDesignSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Subscription & Plan', style: AppDesignTypography.headlineSm),
+              const SizedBox(height: AppDesignSpacing.xs),
+              Text(
+                '$planName · $statusText',
+                style: AppDesignTypography.bodyMd.copyWith(
+                  color: AppDesignColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppDesignSpacing.md),
+              if (whatsapp != null || call != null)
+                Row(
+                  children: [
+                    if (whatsapp != null)
+                      Expanded(
+                        child: AppButton(
+                          label: 'WhatsApp',
+                          leadingIcon: AppIcons.whatsapp,
+                          variant: AppButtonVariant.primary,
+                          onPressed: () => unawaited(defaultUrlOpener(whatsapp)),
+                        ),
+                      ),
+                    if (whatsapp != null && call != null)
+                      const SizedBox(width: AppDesignSpacing.sm),
+                    if (call != null)
+                      Expanded(
+                        child: AppButton(
+                          label: 'Call support',
+                          leadingIcon: AppIcons.phone,
+                          variant: AppButtonVariant.secondary,
+                          onPressed: () => unawaited(defaultUrlOpener(call)),
+                        ),
+                      ),
+                  ],
+                )
+              else
+                Text(
+                  'Contact support to renew your subscription.',
+                  style: AppDesignTypography.bodySm.copyWith(
+                    color: AppDesignColors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MobileNotificationsPage(
+          cubit: _notifCubit,
+          autoLoad: widget.notificationsCubit == null,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = _resolveAccess();
+    final visibleTabs = MobileAccessMap.visibleTabsFor(access);
+    final currentTab = visibleTabs.contains(_activeTab)
+        ? _activeTab
+        : visibleTabs.first;
+    final showBell = MobileAccessMap.canViewNotifications(access);
+    final shopName =
+        (_cachedUser?.businessSlug?.trim().isNotEmpty == true)
+            ? _cachedUser!.businessSlug!.trim()
+            : AppBrand.current.shortName;
+
+    return StreamBuilder<SyncStatus>(
+      initialData: _syncSource.current,
+      stream: _syncSource.changes,
+      builder: (context, syncSnap) {
+        final syncStatus = syncSnap.data ?? _syncSource.current;
+        Widget buildWithBranch(BranchSelectorState resolvedBranchState) {
+          Widget buildWithNotif(NotificationsState notifState) {
+            final unreadCount = switch (notifState) {
+              NotificationsLoaded(:final unreadCount) => unreadCount,
+              _ => 0,
+            };
+            Widget buildScaffold(SubscriptionState subState) {
+              return Scaffold(
+                backgroundColor: AppDesignColors.canvas,
+                body: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      AppMobileTopBar(
+                        shopName: shopName,
+                        branchName: resolvedBranchState.selectedBranchName,
+                        syncState: _mapSyncState(syncStatus),
+                        pendingCount: syncStatus.failed > 0
+                            ? syncStatus.failed
+                            : syncStatus.pending,
+                        showNotifications: showBell,
+                        unreadNotificationCount: unreadCount,
+                        hasUnreadNotifications: unreadCount > 0,
+                        showBranchChevron: resolvedBranchState.canSwitch,
+                        onBranchTap: resolvedBranchState.canSwitch &&
+                                _branchCubit != null
+                            ? () => showMobileBranchSelectorSheet(
+                                  context: context,
+                                  branchState: resolvedBranchState,
+                                  onSelectBranch: (branchId) {
+                                    _branchCubit.selectBranch(branchId);
+                                    if (_posCubit != null) {
+                                      unawaited(
+                                        _posCubit!.switchBranch(branchId),
+                                      );
+                                    }
+                                    if (_khataHubCubit != null) {
+                                      unawaited(
+                                        _khataHubCubit!
+                                            .onBranchChanged(branchId),
+                                      );
+                                    }
+                                  },
+                                )
+                            : null,
+                        onSyncTap: _openSyncCenter,
+                        onNotificationsTap:
+                            showBell ? _openNotifications : null,
+                        onProfileTap: () => setState(
+                          () => _activeTab = AppMobileNavTab.more,
+                        ),
+                      ),
+                      MobileShellBanners(
+                        syncStatus: syncStatus,
+                        subscriptionState: subState,
+                        onOpenSyncCenter: _openSyncCenter,
+                        onRenewTap: () => _showSubscriptionSheet(subState),
+                      ),
+                      Expanded(
+                        child: IndexedStack(
+                          index: visibleTabs.indexOf(currentTab).clamp(
+                                0,
+                                visibleTabs.length - 1,
+                              ),
+                          children: [
+                            for (final tab in visibleTabs)
+                              _buildTabBody(
+                                tab,
+                                access,
+                                visibleTabs,
+                                syncStatus,
+                                resolvedBranchState.selectedBranchName,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                bottomNavigationBar: AppBottomNavBar(
+                  activeTab: currentTab,
+                  visibleTabs: visibleTabs,
+                  onSelect: (tab) => setState(() => _activeTab = tab),
+                ),
+              );
+            }
+
+            if (_subscriptionCubit == null) {
+              return buildScaffold(const SubscriptionState());
+            }
+            return BlocBuilder<SubscriptionCubit, SubscriptionState>(
+              bloc: _subscriptionCubit,
+              builder: (context, subState) => buildScaffold(subState),
+            );
+          }
+
+          if (_notifCubit == null) {
+            return buildWithNotif(const NotificationsInitial());
+          }
+          return BlocBuilder<NotificationsCubit, NotificationsState>(
+            bloc: _notifCubit,
+            builder: (context, notifState) => buildWithNotif(notifState),
+          );
+        }
+
+        if (_branchCubit == null) {
+          return buildWithBranch(const BranchSelectorState());
+        }
+        return BlocBuilder<BranchSelectorCubit, BranchSelectorState>(
+          bloc: _branchCubit,
+          builder: (context, branchState) => buildWithBranch(branchState),
+        );
+      },
+    );
+  }
+
+  Widget _buildTabBody(
+    AppMobileNavTab tab,
+    UserAccess access,
+    List<AppMobileNavTab> visibleTabs,
+    SyncStatus syncStatus,
+    String branchName,
+  ) {
+    if (!visibleTabs.contains(tab)) {
+      return MobileNoAccessPage(
+        onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
+      );
+    }
+    switch (tab) {
+      case AppMobileNavTab.home:
+        return MobileHomeContent(
+          permittedModes: MobileAccessMap.visibleHomeModesFor(access),
+          posCubit: _posCubit,
+          customersCubit: _customersCubit,
+          suppliersCubit: _suppliersCubit,
+          autoInitCubits: widget.posCubit == null,
+          initialGrid: widget.initialGrid,
+          preferences: widget.preferencesStorage,
+          counterName: branchName,
+          branchId: widget.branchSelectorCubit?.state.selectedBranchId ??
+              (_branchCubit?.state.selectedBranchId),
+          userAccess: access,
+          customerPickerCubit: widget.customerPickerCubit,
+          onViewSalesHistory: visibleTabs.contains(AppMobileNavTab.sales)
+              ? () => setState(() => _activeTab = AppMobileNavTab.sales)
+              : null,
+        );
+      case AppMobileNavTab.more:
+        final userName = _cachedUser?.name.isNotEmpty == true
+            ? _cachedUser!.name
+            : 'Shop user';
+        final roleLabel = access.isOwner
+            ? 'Owner · All permissions'
+            : '${_cachedUser?.role ?? 'Staff'} · ${access.permissionKeys.length} permissions';
+        return MobileMorePage(
+          userName: userName,
+          roleLabel: roleLabel,
+          access: access,
+          syncStatus: syncStatus,
+          branchSummary: branchName,
+          isSigningOut: _signingOut,
+          signOutError: _signOutError,
+          onActionTap: _handleMoreAction,
+          onLockScreen: () {
+            final service = widget.idleLockService ??
+                (sl.isRegistered<IdleLockService>() ? sl<IdleLockService>() : null);
+            service?.lock();
+          },
+          onSignOut: () => unawaited(_handleSignOut()),
+          onOpenDebugGallery: !kReleaseMode ? widget.onOpenDebugGallery : null,
+        );
+      case AppMobileNavTab.khata:
+        final khataCubit = _khataHubCubit;
+        if (khataCubit != null) {
+          return MobileKhataHubView(
+            cubit: khataCubit,
+            autoLoad: widget.khataHubCubit == null,
+            userAccess: access,
+          );
+        }
+        return _ModuleComingSoonView(
+          illustration: AppIllustrations.emptyLedger,
+          title: 'Khata Ledger',
+          subtitle: 'Sign in with a shop account to view customer and supplier khata.',
+          onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
+        );
+      case AppMobileNavTab.dashboard:
+        return _ModuleComingSoonView(
+          illustration: AppIllustrations.emptyCatalog,
+          title: 'Shop Dashboard',
+          subtitle: 'Daily totals, trends, and alerts unlock in Phase M4.',
+          onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
+        );
+      case AppMobileNavTab.sales:
+        final salesCubit = _salesListCubit;
+        if (salesCubit != null) {
+          return MobileSalesTabView(
+            cubit: salesCubit,
+            autoInit: widget.salesListCubit == null,
+          );
+        }
+        return _ModuleComingSoonView(
+          illustration: AppIllustrations.emptyCatalog,
+          title: 'Sales History',
+          subtitle: 'Sign in with a shop account to view synced and pending sales.',
+          onGoHome: () => setState(() => _activeTab = AppMobileNavTab.home),
+        );
+    }
+  }
+}
+
+class _ModuleComingSoonView extends StatelessWidget {
+  const _ModuleComingSoonView({
+    required this.illustration,
+    required this.title,
+    required this.subtitle,
+    required this.onGoHome,
+  });
+
+  final AppIllustrations illustration;
+  final String title;
+  final String subtitle;
+  final VoidCallback onGoHome;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppDesignSpacing.screenHorizontal),
+      child: Center(
+        child: AppEmptyState(
+          illustration: illustration,
+          message: '$title · $subtitle',
+          actionLabel: 'Back to Home',
+          onAction: onGoHome,
+        ),
+      ),
+    );
+  }
+}
