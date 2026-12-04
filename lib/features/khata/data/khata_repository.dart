@@ -105,9 +105,10 @@ class KhataRepository {
     required String key,
     required Future<Map<String, dynamic>> Function() fetch,
     required T Function(Map<String, dynamic> body) read,
+    bool deviceOnly = false,
   }) async {
     Failure failure = const NetworkFailure(offlineMessage);
-    if (_isReachable()) {
+    if (_isReachable() && !deviceOnly) {
       try {
         final body = await fetch();
         final value = read(body);
@@ -148,15 +149,19 @@ class KhataRepository {
   static String _overviewKey(String? branchId) =>
       'khata_overview|${_branch(branchId)}';
 
-  /// Both sides at a glance (hub header and dashboard).
+  /// Both sides at a glance (hub header and dashboard). [deviceOnly]
+  /// answers from this device without asking the server (what the screen
+  /// shows at once while the server is asked).
   Future<Either<Failure, KhataData<KhataOverview>>> overview({
     String? branchId,
+    bool deviceOnly = false,
   }) async {
     final answer = await _cached(
       key: _overviewKey(branchId),
       fetch: () async =>
           (await _remote.overview(branchId: branchId)).toJson(),
       read: KhataOverview.fromJson,
+      deviceOnly: deviceOnly,
     );
     final failure = answer.fold((f) => f, (_) => null);
     if (failure != null && failure is! NetworkFailure) return answer;
@@ -294,10 +299,11 @@ class KhataRepository {
     HubQuery q, {
     int skip = 0,
     int limit = 50,
+    bool deviceOnly = false,
   }) async {
     Failure failure = const NetworkFailure(offlineMessage);
     final supplier = !q.party.isCustomer;
-    if (_isReachable()) {
+    if (_isReachable() && !deviceOnly) {
       try {
         // Read before asking the server: a payment sent in between is then
         // in its answer.

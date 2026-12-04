@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:frantend/core/sync/sync_engine.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -486,18 +487,31 @@ class _MobileSalesTabViewState extends State<MobileSalesTabView> {
                 horizontal: AppDesignSpacing.screenHorizontal,
               ),
               sliver: SliverToBoxAdapter(
-                child: AppEmptyState(
-                  illustration: AppIllustrations.emptyCatalog,
-                  message: 'No sales match these filters.',
-                  actionLabel:
-                      _filter.hasExtraFilters ||
-                          _filter.statusChip != MobileSaleStatusChip.all
-                      ? 'Clear filters'
-                      : null,
-                  onAction: () {
-                    setState(() => _filter = const MobileSalesFilter());
-                    widget.cubit.clearFilters();
-                  },
+                child: SyncReadinessBuilder(
+                  builder: (context, sync) => !sync.hasData
+                      ? AppPreparingShop(
+                          state: sync,
+                          title: 'Preparing your sales history…',
+                          message:
+                              'Your recent sales are downloading. New sales '
+                              'appear here as soon as you make them.',
+                          onRetry: sl.isRegistered<SyncEngine>()
+                              ? () => sl<SyncEngine>().syncNow(manual: true)
+                              : null,
+                        )
+                      : AppEmptyState(
+                          illustration: AppIllustrations.emptyCatalog,
+                          message: 'No sales match these filters.',
+                          actionLabel:
+                              _filter.hasExtraFilters ||
+                                  _filter.statusChip != MobileSaleStatusChip.all
+                              ? 'Clear filters'
+                              : null,
+                          onAction: () {
+                            setState(() => _filter = const MobileSalesFilter());
+                            widget.cubit.clearFilters();
+                          },
+                        ),
                 ),
               ),
             ),

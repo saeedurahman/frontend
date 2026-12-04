@@ -1,4 +1,5 @@
 import 'package:frantend/core/utils/phone_input.dart';
+import 'package:frantend/core/sync/sync_timings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -100,6 +101,7 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthState.loading());
     final phone = _resolvePhoneForLogin();
     final password = passwordController.text;
+    SyncTimings.restart('sign-in started');
 
     final result = await _loginUseCase(
       phone: phone,
@@ -117,6 +119,8 @@ class AuthCubit extends Cubit<AuthState> {
         _onFailure(failure);
       },
       (user) {
+        SyncTimings.mark('sign-in done');
+        _authGuard.setDemo(false);
         _authGuard.setAuthenticated(true);
         emit(AuthState.authenticated(user));
       },
@@ -155,6 +159,8 @@ class AuthCubit extends Cubit<AuthState> {
     result.fold(
       _onFailure,
       (user) {
+        SyncTimings.mark('sign-in done');
+        _authGuard.setDemo(false);
         _authGuard.setAuthenticated(true);
         emit(AuthState.authenticated(user));
       },
@@ -167,8 +173,30 @@ class AuthCubit extends Cubit<AuthState> {
     result.fold(
       (failure) => emit(AuthState.error(failure.message)),
       (user) {
+        SyncTimings.mark('sign-in done');
+        _authGuard.setDemo(false);
         _authGuard.setAuthenticated(true);
         emit(AuthState.authenticated(user));
+      },
+    );
+  }
+
+  Future<String?> startDemo(String type) async {
+    if (isCoolingDown) return 'Please wait ${cooldownSeconds.value}s';
+    emit(const AuthState.loading());
+    SyncTimings.restart('demo sign-in started ($type)');
+    final result = await _authRepository.startDemo(type);
+    return result.fold(
+      (failure) {
+        _onFailure(failure);
+        return failure.message;
+      },
+      (user) {
+        SyncTimings.mark('demo sign-in done');
+        _authGuard.setDemo(true);
+        _authGuard.setAuthenticated(true);
+        emit(AuthState.authenticated(user));
+        return null;
       },
     );
   }

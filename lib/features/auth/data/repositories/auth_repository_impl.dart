@@ -7,6 +7,7 @@ import 'package:frantend/core/lifecycle/local_data_lifecycle.dart';
 import 'package:frantend/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:frantend/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:frantend/features/auth/data/models/token_model.dart';
+import 'package:frantend/features/auth/domain/entities/demo_type_info.dart';
 import 'package:frantend/features/auth/domain/entities/user.dart';
 import 'package:frantend/features/auth/domain/offline/offline_credential_verifier.dart';
 import 'package:frantend/features/auth/domain/repositories/auth_repository.dart';
@@ -108,6 +109,38 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Failure, List<DemoTypeInfo>>> fetchDemoTypes() async {
+    try {
+      final types = await _remoteDataSource.fetchDemoTypes();
+      return Right(types);
+    } catch (e) {
+      return Left(_errorHandler.mapExceptionToFailure(e));
+    }
+  }
+
+  @override
+  Future<Either<Failure, User>> startDemo(String type) async {
+    try {
+      final token = await _remoteDataSource.startDemo(type);
+      await _lifecycle.onTenantSignedIn(token.tenantId);
+      final user = await _completeOnlineLogin(token, isDemo: true);
+      await _refreshBusinessSession();
+      return Right(user);
+    } on PendingWorkException catch (e) {
+      return Left(PendingWorkFailure(
+        e.summary.total,
+        unsynced: e.summary.unsynced,
+        failed: e.summary.failed,
+        held: e.summary.held,
+      ));
+    } on AuthException catch (e) {
+      return Left(AuthFailure(e.message));
+    } catch (e) {
+      return Left(_errorHandler.mapExceptionToFailure(e));
+    }
+  }
+
+  @override
   Future<Either<Failure, User>> pinLogin({
     required String businessSlug,
     required String userId,
@@ -167,7 +200,9 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<User> _completeOnlineLogin(
     TokenModel token, {
     String? fallbackUserId,
+    bool isDemo = false,
   }) async {
+    await _localDataSource.saveIsDemo(isDemo);
     await _localDataSource.saveTokens(
       accessToken: token.accessToken,
       refreshToken: token.refreshToken,

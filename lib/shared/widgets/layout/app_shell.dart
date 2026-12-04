@@ -19,6 +19,7 @@ import 'package:frantend/features/notifications/presentation/widgets/notificatio
 import 'package:frantend/features/restaurant/domain/entities/business_feature_flags.dart';
 import 'package:frantend/features/subscription/presentation/widgets/subscription_banner.dart';
 import 'package:frantend/shared/widgets/layout/app_nav.dart';
+import 'package:frantend/shared/widgets/layout/demo_banner.dart';
 import 'package:frantend/shared/widgets/sync/lease_banner.dart';
 import 'package:frantend/shared/widgets/sync/offline_banner.dart';
 import 'package:frantend/shared/widgets/sync/sync_status_chip.dart';
@@ -85,6 +86,7 @@ class _AppShellState extends State<AppShell> {
                             user: user,
                           )
                         : _CompactTopBar(title: widget.title),
+                    const DemoBanner(),
                     const OfflineBanner(),
                     const LeaseBanner(),
                     const SubscriptionBanner(),

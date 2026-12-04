@@ -61,6 +61,10 @@ mixin PosCubitSessionMixin
     _priceChangesSub ??= _priceChanges?.listen(_onPriceChange);
     _stockChangesSub ??=
         _stockChanges?.listen((_) => unawaited(refreshStock()));
+    _catalogChangesSub ??= (_dataChanges ?? DataChangeBus.instance)
+        .changes
+        .where((c) => c.topics.any(PosCubitCatalogMixin.catalogTopics.contains))
+        .listen((_) => unawaited(refreshCatalog()));
     _taxSettingsSub ??= _taxSettingsChanges?.listen(_onTaxSettingsChanged);
     await _refreshPriceContext();
     if (isClosed) return;

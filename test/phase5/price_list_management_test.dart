@@ -4,6 +4,7 @@ import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/features/products/data/datasources/products_local_datasource.dart';
 import 'package:frantend/features/products/data/datasources/products_remote_datasource.dart';
 import 'package:frantend/features/products/data/repositories/products_repository_impl.dart';
@@ -15,6 +16,8 @@ class _Dio implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 class _Local extends Fake implements ProductsLocalDataSource {}

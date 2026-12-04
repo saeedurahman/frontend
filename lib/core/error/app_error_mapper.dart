@@ -78,6 +78,14 @@ abstract final class AppErrorMapper {
     }
 
     if (error is PermissionDeniedFailure) {
+      if (error.code == 'demo_read_only') {
+        return const AppErrorPresentation(
+          title: 'Demo mode',
+          message: 'This is a demo, this action is disabled',
+          actionLabel: 'OK',
+          isPermissionError: true,
+        );
+      }
       return AppErrorPresentation(
         title: 'No access',
         message: UserErrorMessage.clean(

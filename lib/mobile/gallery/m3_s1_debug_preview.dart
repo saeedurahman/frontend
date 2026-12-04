@@ -113,7 +113,7 @@ class _PreviewKhataRepo implements KhataRepository {
 
   @override
   Future<Either<Failure, KhataData<KhataOverview>>> overview({
-    String? branchId,
+    String? branchId, bool deviceOnly = false,
   }) async {
     return Right(
       KhataData(
@@ -148,6 +148,7 @@ class _PreviewKhataRepo implements KhataRepository {
     HubQuery query, {
     int skip = 0,
     int limit = 50,
+    bool deviceOnly = false,
   }) async {
     final now = DateTime.now();
     final customerRows = [

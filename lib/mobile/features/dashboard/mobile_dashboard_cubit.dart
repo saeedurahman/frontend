@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:frantend/core/data_changes/data_change_bus.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/error/user_error_message.dart';
@@ -144,6 +145,7 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
     UserAccess? initialAccess,
     String? initialBranchId,
     DateTime Function()? clock,
+    DataChangeBus? dataChanges,
   }) : _getDashboardSummary = getDashboardSummary,
        _dashboardRemote = dashboardRemote,
        _reportsRemote = reportsRemote,
@@ -158,7 +160,28 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
         unawaited(load(keepCacheOnFailure: true));
       }
     });
+    // Sales and money movements reaching this device (made here, or pulled):
+    // the figures are re-read once things settle, without a spinner.
+    _dataSub = (dataChanges ?? DataChangeBus.instance).changes
+        .where((c) => c.topics.any(_figureTopics.contains))
+        .listen((_) {
+      if (isClosed || state.data == null) return;
+      _quietTimer?.cancel();
+      _quietTimer = Timer(const Duration(seconds: 2), () {
+        if (!isClosed && !state.loading) unawaited(load(quiet: true));
+      });
+    });
   }
+
+  static const _figureTopics = {
+    DataTopic.sales,
+    DataTopic.returns,
+    DataTopic.customerLedger,
+    DataTopic.supplierLedger,
+    DataTopic.expenses,
+  };
+  StreamSubscription<DataChange>? _dataSub;
+  Timer? _quietTimer;
 
   final GetDashboardSummaryUseCase _getDashboardSummary;
   final DashboardRemoteDataSource _dashboardRemote;
@@ -215,10 +238,13 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
     };
   }
 
-  Future<void> load({bool keepCacheOnFailure = true}) async {
-    emit(state.copyWith(loading: true, clearError: true));
+  /// [quiet]: a background re-read; the figures on screen stay and no
+  /// spinner shows.
+  Future<void> load({bool keepCacheOnFailure = true, bool quiet = false}) async {
+    if (!quiet) emit(state.copyWith(loading: true, clearError: true));
     final online = (_probe?.current ?? ReachabilityStatus.online) !=
         ReachabilityStatus.offline;
+    if (!online && quiet) return;
     if (!online) {
       emit(
         state.copyWith(
@@ -301,6 +327,8 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
       );
     } catch (e) {
       if (isClosed) return;
+      // A background re-read that fails leaves the figures as they are.
+      if (quiet && state.data != null) return;
       final msg = UserErrorMessage.from(e);
       final offline = _probe?.current == ReachabilityStatus.offline;
       if (keepCacheOnFailure && state.data != null) {
@@ -334,6 +362,8 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
   @override
   Future<void> close() {
     _khataSub?.cancel();
+    _dataSub?.cancel();
+    _quietTimer?.cancel();
     return super.close();
   }
 }

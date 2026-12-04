@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/services/export_service.dart';
 import 'package:frantend/features/dashboard/data/datasources/dashboard_remote_datasource.dart';
 import 'package:frantend/features/dashboard/data/models/dashboard_summary_model.dart';
@@ -21,6 +22,8 @@ class _Dio implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 class _Data extends Fake implements DashboardData {}

@@ -7,6 +7,10 @@ enum MobileHomeMode { sale, purchase, customers }
 
 /// Action items inside the mobile More menu, gated strictly by `UserAccess.can`.
 enum MobileMoreAction {
+  products,
+  inventory,
+  purchases,
+  suppliers,
   cashRegister,
   expenses,
   reports,
@@ -48,6 +52,10 @@ abstract final class MobileAccessMap {
 
   static List<MobileMoreAction> visibleMoreActionsFor(UserAccess access) {
     return <MobileMoreAction>[
+      if (access.can(Perm.productsView)) MobileMoreAction.products,
+      if (access.can(Perm.inventoryView)) MobileMoreAction.inventory,
+      if (access.can(Perm.purchasesView)) MobileMoreAction.purchases,
+      if (access.can(Perm.suppliersView)) MobileMoreAction.suppliers,
       if (access.can(Perm.shiftsView)) MobileMoreAction.cashRegister,
       if (access.can(Perm.expensesView)) MobileMoreAction.expenses,
       if (access.can(Perm.reportsView)) MobileMoreAction.reports,

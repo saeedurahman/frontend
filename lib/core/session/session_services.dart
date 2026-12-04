@@ -6,17 +6,20 @@ import 'package:flutter/widgets.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/core/lifecycle/local_data_lifecycle.dart';
+import 'package:frantend/core/offline/local_first_reads.dart';
 import 'package:frantend/core/router/route_guards.dart';
 import 'package:frantend/core/session/access_cubit.dart';
 import 'package:frantend/core/session/session_notices.dart';
 import 'package:frantend/core/session/session_signals.dart';
 import 'package:frantend/core/sync/lease_service.dart';
 import 'package:frantend/core/sync/sync_engine.dart';
+import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:frantend/features/auth/data/models/user_model.dart';
 import 'package:frantend/features/auth/domain/repositories/auth_repository.dart';
 import 'package:frantend/features/auth/domain/usecases/logout_usecase.dart';
 import 'package:frantend/features/branches/presentation/cubit/branch_selector_cubit.dart';
+import 'package:frantend/features/settings/data/models/branch_model.dart';
 import 'package:frantend/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:frantend/features/subscription/data/subscription_repository.dart';
 import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
@@ -48,9 +51,11 @@ abstract final class SessionServices {
     if (!sl.isRegistered<AccessCubit>()) {
       sl.registerLazySingleton<AccessCubit>(
         () => AccessCubit(
-          fetchCurrentUser: () async => (await sl<AuthRepository>()
-                  .getCurrentUser())
-              .fold((_) => null, (user) => user),
+          fetchCurrentUser: () async =>
+              (await sl<AuthRepository>().getCurrentUser()).fold(
+                (_) => null,
+                (user) => user,
+              ),
           loadCachedUser: () async =>
               (await sl<AuthLocalDataSource>().getCachedUser())?.toEntity(),
         ),
@@ -75,10 +80,18 @@ abstract final class SessionServices {
       branches.handleForbiddenBranch(_branchIdOf(request));
     };
 
-    branches.scopeProvider = () => (
-          access: access.state.access,
-          branchIds: access.state.branchIds,
-        );
+    branches.scopeProvider = () =>
+        (access: access.state.access, branchIds: access.state.branchIds);
+    if (LocalFirstReads.enabled) {
+      // The branch rows pulled with the catalog: no wait on the server.
+      // (The store is registered after this wiring: looked up when used.)
+      branches.localBranches = () async => !sl.isRegistered<SyncStore>()
+          ? const <BranchModel>[]
+          : [
+              for (final row in await sl<SyncStore>().entities('branch'))
+                ?BranchSelectorCubit.fromSyncedRow(row),
+            ];
+    }
     notifications.branchIdsProvider = () => access.state.branchIds;
 
     subscription.stream.listen(
@@ -101,10 +114,8 @@ abstract final class SessionServices {
     access.stream.listen((state) {
       final user = state.user;
       if (user != null) guard.updateUser(UserModel.fromEntity(user));
-      final scopeChanged = !listEquals(
-            previous.user?.permissionKeys,
-            user?.permissionKeys,
-          ) ||
+      final scopeChanged =
+          !listEquals(previous.user?.permissionKeys, user?.permissionKeys) ||
           !listEquals(previous.branchIds, state.branchIds);
       previous = state;
       if (scopeChanged && user != null && guard.isAuthenticated) {
@@ -118,7 +129,8 @@ abstract final class SessionServices {
     final lease = sl<LeaseService>();
     engine.hooks = engine.hooks.copyWith(onDeviceRevoked: forceSignOut);
     lease.verdicts.listen(
-      (verdict) => guard.setLeaseBlocked(verdict.blocksApp && guard.isAuthenticated),
+      (verdict) =>
+          guard.setLeaseBlocked(verdict.blocksApp && guard.isAuthenticated),
     );
     Timer.periodic(const Duration(minutes: 1), (_) {
       if (guard.isAuthenticated) unawaited(lease.evaluate());
@@ -180,6 +192,13 @@ abstract final class SessionServices {
     sl<SyncEngine>().stop();
     sl<AuthGuard>().setAuthenticated(false);
     return null;
+  }
+
+  /// Ends a demo session, wiping the demo tenant's local DB unconditionally.
+  static Future<void> exitDemo() async {
+    await logout(force: true);
+    await sl<LocalDataLifecycle>().wipeOnTenantSwitch();
+    sl<AuthGuard>().setDemo(false);
   }
 
   /// `403 device_revoked`: this device was removed by the owner. Wipe every

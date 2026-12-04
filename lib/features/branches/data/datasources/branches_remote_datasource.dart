@@ -13,10 +13,7 @@ class BranchesRemoteDataSource {
   Dio get _dio => _dioClient.dio;
 
   Future<List<BranchModel>> getBranches() async {
-    final response = await _dio.get<dynamic>(
-      ApiConstants.branches,
-      options: Options(),
-    );
+    final response = await _dioClient.sharedReads.get(ApiConstants.branches);
     final raw = response.data;
     if (raw is! List) return const [];
     return raw

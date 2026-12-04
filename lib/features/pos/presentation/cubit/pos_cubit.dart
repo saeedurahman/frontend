@@ -1,5 +1,7 @@
 import 'package:frantend/features/restaurant/presentation/utils/table_service_errors.dart';
 import 'dart:async';
+import 'package:frantend/core/sync/sync_timings.dart';
+import 'package:frantend/core/data_changes/data_change_bus.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -103,7 +105,9 @@ class PosCubitBase extends Cubit<PosState> {
     @ignoreParam void Function(Iterable<String> productIds)? warmModifiers,
     @ignoreParam bool Function()? askQuantityOnTap,
     @ignoreParam BatchStockSource? batchStock,
+    @ignoreParam DataChangeBus? dataChanges,
   })  : _offlinePolicy = offlinePolicy,
+        _dataChanges = dataChanges,
         _taxSettingsChanges = taxSettingsChanges,
         _priceChanges = priceChanges,
         _resolvePriceList = resolvePriceList,
@@ -192,6 +196,14 @@ class PosCubitBase extends Cubit<PosState> {
   /// without leaving the screen.
   final Stream<void>? _stockChanges;
   StreamSubscription<void>? _stockChangesSub;
+
+  /// Where changes of the local catalog are announced (a pull, an import,
+  /// an edit): the product grid and the categories are re-read quietly, so a
+  /// first sync or a change made elsewhere shows up without a manual refresh.
+  final DataChangeBus? _dataChanges;
+  StreamSubscription<DataChange>? _catalogChangesSub;
+  bool _catalogRefreshing = false;
+  bool _catalogRefreshAgain = false;
 
   /// Fires when the business's tax / price settings changed (saved here, or
   /// pulled): the open cart is re-priced and every grid redraws at once.
@@ -288,6 +300,7 @@ class PosCubitBase extends Cubit<PosState> {
     _previewDebounce?.cancel();
     unawaited(_priceChangesSub?.cancel());
     unawaited(_stockChangesSub?.cancel());
+    unawaited(_catalogChangesSub?.cancel());
     unawaited(_taxSettingsSub?.cancel());
     return super.close();
   }
@@ -339,5 +352,6 @@ class PosCubit extends PosCubitBase
     @ignoreParam super.warmModifiers,
     @ignoreParam super.askQuantityOnTap,
     @ignoreParam super.batchStock,
+    @ignoreParam super.dataChanges,
   });
 }

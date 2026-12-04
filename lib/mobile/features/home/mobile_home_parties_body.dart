@@ -1,4 +1,6 @@
 import 'package:decimal/decimal.dart';
+import 'package:frantend/core/di/injection.dart';
+import 'package:frantend/core/sync/sync_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/design/design.dart';
@@ -66,9 +68,15 @@ class MobileHomePartiesBody extends StatelessWidget {
                   AppDesignSpacing.screenHorizontal,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: AppErrorState(
-                    message: AppErrorMapper.map(ServerFailure(message)).message,
-                    onRetry: _suppliersCubit.load,
+                  child: _PreparingOr(
+                    ready: (sync) => sync.suppliersReady,
+                    who: 'suppliers',
+                    child: AppErrorState(
+                      message: AppErrorMapper.map(
+                        ServerFailure(message),
+                      ).message,
+                      onRetry: _suppliersCubit.load,
+                    ),
                   ),
                 ),
               ),
@@ -84,23 +92,27 @@ class MobileHomePartiesBody extends StatelessWidget {
                         AppDesignSpacing.screenHorizontal,
                       ),
                       sliver: SliverToBoxAdapter(
-                        child: AppEmptyState(
-                          illustration: AppIllustrations.emptyLedger,
-                          message:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? 'No suppliers match your search.'
-                              : 'No suppliers added yet.',
-                          actionLabel:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? 'Clear search'
-                              : null,
-                          onAction:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? () {
-                                  searchController.clear();
-                                  _suppliersCubit.search('');
-                                }
-                              : null,
+                        child: _PreparingOr(
+                          ready: (sync) =>
+                              sync.suppliersReady ||
+                              (state.searchQuery?.isNotEmpty ?? false),
+                          who: 'suppliers',
+                          child: AppEmptyState(
+                            illustration: AppIllustrations.emptyLedger,
+                            message: (state.searchQuery?.isNotEmpty ?? false)
+                                ? 'No suppliers match your search.'
+                                : 'No suppliers added yet.',
+                            actionLabel:
+                                (state.searchQuery?.isNotEmpty ?? false)
+                                ? 'Clear search'
+                                : null,
+                            onAction: (state.searchQuery?.isNotEmpty ?? false)
+                                ? () {
+                                    searchController.clear();
+                                    _suppliersCubit.search('');
+                                  }
+                                : null,
+                          ),
                         ),
                       ),
                     )
@@ -150,9 +162,15 @@ class MobileHomePartiesBody extends StatelessWidget {
                   AppDesignSpacing.screenHorizontal,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: AppErrorState(
-                    message: AppErrorMapper.map(ServerFailure(message)).message,
-                    onRetry: _customersCubit.load,
+                  child: _PreparingOr(
+                    ready: (sync) => sync.catalogReady,
+                    who: 'customers',
+                    child: AppErrorState(
+                      message: AppErrorMapper.map(
+                        ServerFailure(message),
+                      ).message,
+                      onRetry: _customersCubit.load,
+                    ),
                   ),
                 ),
               ),
@@ -168,23 +186,27 @@ class MobileHomePartiesBody extends StatelessWidget {
                         AppDesignSpacing.screenHorizontal,
                       ),
                       sliver: SliverToBoxAdapter(
-                        child: AppEmptyState(
-                          illustration: AppIllustrations.emptyLedger,
-                          message:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? 'No customers match your search.'
-                              : 'No customers added yet.',
-                          actionLabel:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? 'Clear search'
-                              : null,
-                          onAction:
-                              (state.searchQuery?.isNotEmpty ?? false)
-                              ? () {
-                                  searchController.clear();
-                                  _customersCubit.search('');
-                                }
-                              : null,
+                        child: _PreparingOr(
+                          ready: (sync) =>
+                              sync.catalogReady ||
+                              (state.searchQuery?.isNotEmpty ?? false),
+                          who: 'customers',
+                          child: AppEmptyState(
+                            illustration: AppIllustrations.emptyLedger,
+                            message: (state.searchQuery?.isNotEmpty ?? false)
+                                ? 'No customers match your search.'
+                                : 'No customers added yet.',
+                            actionLabel:
+                                (state.searchQuery?.isNotEmpty ?? false)
+                                ? 'Clear search'
+                                : null,
+                            onAction: (state.searchQuery?.isNotEmpty ?? false)
+                                ? () {
+                                    searchController.clear();
+                                    _customersCubit.search('');
+                                  }
+                                : null,
+                          ),
                         ),
                       ),
                     )
@@ -220,7 +242,8 @@ class MobileHomePartiesBody extends StatelessWidget {
           sliver: SliverToBoxAdapter(
             child: AppEmptyState(
               illustration: AppIllustrations.emptyLedger,
-              message: AppLocalizations.of(context)?.offlineBannerText ??
+              message:
+                  AppLocalizations.of(context)?.offlineBannerText ??
                   'Directory available once session loads.',
             ),
           ),
@@ -311,6 +334,37 @@ class _PartyShell extends StatelessWidget {
   }
 }
 
+/// [child] once the parties are on this device; until then (first download
+/// still running) "Preparing your shop" over skeleton rows.
+class _PreparingOr extends StatelessWidget {
+  const _PreparingOr({
+    required this.ready,
+    required this.who,
+    required this.child,
+  });
+
+  final bool Function(SyncEngineState sync) ready;
+  final String who;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SyncReadinessBuilder(
+      builder: (context, sync) => ready(sync)
+          ? child
+          : AppPreparingShop(
+              state: sync,
+              message:
+                  'Downloading your $who. This happens once; after '
+                  'that everything opens instantly.',
+              onRetry: sl.isRegistered<SyncEngine>()
+                  ? () => sl<SyncEngine>().syncNow(manual: true)
+                  : null,
+            ),
+    );
+  }
+}
+
 class _PartySkeletonSliver extends StatelessWidget {
   const _PartySkeletonSliver();
 
@@ -322,7 +376,8 @@ class _PartySkeletonSliver extends StatelessWidget {
       ),
       sliver: SliverList.separated(
         itemCount: 5,
-        separatorBuilder: (_, __) => const SizedBox(height: AppDesignSpacing.sm),
+        separatorBuilder: (_, __) =>
+            const SizedBox(height: AppDesignSpacing.sm),
         itemBuilder: (_, __) => Container(
           height: 68,
           padding: const EdgeInsets.all(AppDesignSpacing.md12),
@@ -389,7 +444,8 @@ class _PartyListSliver extends StatelessWidget {
       ),
       sliver: SliverList.separated(
         itemCount: rows.length,
-        separatorBuilder: (_, __) => const SizedBox(height: AppDesignSpacing.sm),
+        separatorBuilder: (_, __) =>
+            const SizedBox(height: AppDesignSpacing.sm),
         itemBuilder: (_, i) {
           final item = rows[i];
           final swatch = AppDesignColors.initialsSwatchFor(item.id);

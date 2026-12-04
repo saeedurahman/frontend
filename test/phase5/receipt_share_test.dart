@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/platform/url_launcher_service.dart';
 import 'package:frantend/features/sales/data/models/sale_response_model.dart';
 import 'package:frantend/features/sales/presentation/services/receipt_share_service.dart';
@@ -14,6 +15,8 @@ class _Dio implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 class FakeUrlLauncherService implements UrlLauncherService {

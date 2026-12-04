@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:frantend/core/sync/sync_models.dart';
+import 'package:frantend/core/sync/sync_timings.dart';
 import 'package:frantend/core/utils/json_num.dart';
 
 /// [SyncApi] over the authenticated Dio client.
@@ -112,11 +113,20 @@ class HttpSyncApi implements SyncApi {
     Map<String, dynamic> query,
   ) async {
     try {
+      final watch = SyncTimings.enabled ? (Stopwatch()..start()) : null;
       final response = await _dio.get<Map<String, dynamic>>(
         path,
         queryParameters: query,
         options: _options,
       );
+      if (watch != null) {
+        final wire = response.headers.value('content-length') ?? '?';
+        final encoding = response.headers.value('content-encoding') ?? 'none';
+        SyncTimings.mark(
+          'GET $path limit=${query['limit']} ${watch.elapsedMilliseconds}ms '
+          'wire=${wire}B encoding=$encoding',
+        );
+      }
       return response.data ?? const {};
     } on DioException catch (e) {
       throw mapError(e);

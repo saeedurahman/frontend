@@ -30,7 +30,7 @@ class _FakeKhataRepo implements KhataRepository {
 
   @override
   Future<Either<Failure, KhataData<KhataOverview>>> overview({
-    String? branchId,
+    String? branchId, bool deviceOnly = false,
   }) async {
     if (failWithOfflineEmpty) {
       return const Left(NetworkFailure('No internet'));
@@ -66,6 +66,7 @@ class _FakeKhataRepo implements KhataRepository {
     HubQuery query, {
     int skip = 0,
     int limit = 50,
+    bool deviceOnly = false,
   }) async {
     if (failWithOfflineEmpty) {
       return const Left(NetworkFailure('No internet'));

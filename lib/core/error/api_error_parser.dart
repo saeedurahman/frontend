@@ -58,7 +58,8 @@ abstract final class ApiErrorParser {
     return fallback;
   }
 
-  /// The machine code of a `detail: {"code": ..., "message": ...}` body.
+  /// The machine code of a `detail: {"code": ..., "message": ...}` or top-level
+  /// `{"code": ..., "message": ...}` body.
   static String? code(dynamic data) {
     if (data is! Map) return null;
     final detail = data['detail'];
@@ -66,6 +67,8 @@ abstract final class ApiErrorParser {
       final code = detail['code'];
       if (code is String && code.isNotEmpty) return code;
     }
+    final topCode = data['code'];
+    if (topCode is String && topCode.isNotEmpty) return topCode;
     return null;
   }
 

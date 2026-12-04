@@ -21,6 +21,7 @@ import 'package:frantend/features/branches/presentation/cubit/branch_selector_cu
 import 'package:frantend/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:frantend/features/restaurant/domain/usecases/load_business_session_usecase.dart';
 import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
+import 'package:frantend/core/sync/sync_timings.dart';
 
 typedef PakSplashBuilder = Widget Function(
   BuildContext context,
@@ -78,6 +79,7 @@ Future<void> _startup({required bool deferNetworkRefresh}) async {
   Future<void> step(String name, Future<void> Function() body) async {
     _startupStep.value = name;
     debugPrint('[startup] $name');
+    SyncTimings.mark('startup: $name');
     await body();
   }
 
@@ -158,10 +160,20 @@ Future<void> _startup({required bool deferNetworkRefresh}) async {
         }
       });
     }
-    await step(
-      'Starting notifications',
-      () => sl<NotificationsCubit>().startSession(),
-    );
+    if (deferNetworkRefresh) {
+      // A server read (and an alert check): the bell fills in when it
+      // answers, the app does not wait for it.
+      unawaited(
+        sl<NotificationsCubit>().startSession().catchError((Object e) {
+          debugPrint('[startup] notifications skipped: $e');
+        }),
+      );
+    } else {
+      await step(
+        'Starting notifications',
+        () => sl<NotificationsCubit>().startSession(),
+      );
+    }
     await step(
       'Starting branch selector',
       () => sl<BranchSelectorCubit>().startSession(),
@@ -187,6 +199,7 @@ Future<void> _startup({required bool deferNetworkRefresh}) async {
   });
   await step('Starting idle lock', () async => sl<IdleLockService>().start());
 
+  SyncTimings.mark('startup: done');
   AppLogger.info('${AppBrand.current.appName} started');
 }
 

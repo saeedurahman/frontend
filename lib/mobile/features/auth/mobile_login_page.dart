@@ -16,6 +16,7 @@ import 'package:frantend/features/auth/presentation/cubit/auth_state.dart';
 import 'package:frantend/features/auth/presentation/cubit/pin_login_cubit.dart';
 import 'package:frantend/features/auth/presentation/cubit/pin_login_state.dart';
 import 'package:frantend/features/auth/presentation/widgets/pin_keypad.dart';
+import 'package:frantend/mobile/features/auth/mobile_demo_types_page.dart';
 import 'package:frantend/mobile/features/auth/mobile_pin_pad.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 
@@ -364,6 +365,20 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
                         waiting ? null : () => unawaited(_authCubit.login()),
                   );
                 },
+              ),
+              const SizedBox(height: AppDesignSpacing.sm),
+              AppButton(
+                label: 'Try demo',
+                variant: AppButtonVariant.secondary,
+                expand: true,
+                onPressed: isLoading
+                    ? null
+                    : () => unawaited(
+                          MobileDemoTypesPage.open(
+                            context,
+                            authCubit: _authCubit,
+                          ),
+                        ),
               ),
             ],
           ),

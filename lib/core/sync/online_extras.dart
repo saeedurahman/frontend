@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:frantend/core/constants/api_constants.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/offline/repos/local_repositories.dart';
 import 'package:frantend/core/sync/lease_service.dart';
 import 'package:frantend/core/sync/sync_store.dart';
@@ -22,18 +23,27 @@ class OnlineExtras {
     required LeaseService lease,
     required Future<String?> Function() userId,
     this.leaseRefresh = const Duration(hours: 6),
+    SharedReads? sharedReads,
   })  : _dio = dio,
+        _sharedReads = sharedReads,
         _store = store,
         _lease = lease,
         _userId = userId;
 
   final Dio _dio;
+
+  /// Shares `/settings` and `/business/me` with the screens reading them at
+  /// the same moment (see [SharedReads]).
+  final SharedReads? _sharedReads;
   final SyncStore _store;
   final LeaseService _lease;
   final Future<String?> Function() _userId;
   final Duration leaseRefresh;
 
   static const _opts = null;
+
+  Future<Response<dynamic>> _get(String path) =>
+      _sharedReads?.get(path) ?? _dio.get<dynamic>(path, options: _opts);
 
   Future<void> run() async {
     await _safely(_settings);
@@ -51,7 +61,7 @@ class OnlineExtras {
   }
 
   Future<void> _settings() async {
-    final response = await _dio.get<dynamic>(ApiConstants.settings, options: _opts);
+    final response = await _get(ApiConstants.settings);
     final data = response.data;
     final list = data is List ? data : (data is Map ? data['items'] : null);
     if (list is List) {
@@ -61,7 +71,7 @@ class OnlineExtras {
 
   /// `GET /business/me` -> stored copy for receipts printed offline.
   Future<void> _businessProfile() async {
-    final response = await _dio.get<dynamic>(ApiConstants.businessMe, options: _opts);
+    final response = await _get(ApiConstants.businessMe);
     final data = response.data;
     if (data is Map && data['id'] != null) {
       await _store.setMeta(businessProfileKey, jsonEncode(data));

@@ -110,19 +110,17 @@ class _AppCategoryChipRowState extends State<AppCategoryChipRow> {
         0.0,
         pos.maxScrollExtent,
       );
-      final duration =
-          AppDesignMotion.durationOf(context, AppDesignMotion.fast);
+      final duration = AppDesignMotion.durationOf(
+        context,
+        AppDesignMotion.fast,
+      );
       if (duration == Duration.zero) {
         _controller.jumpTo(target);
         return;
       }
       _snapping = true;
       _controller
-          .animateTo(
-            target,
-            duration: duration,
-            curve: Curves.easeOut,
-          )
+          .animateTo(target, duration: duration, curve: Curves.easeOut)
           .whenComplete(() => _snapping = false);
     }
   }
@@ -195,8 +193,12 @@ class AppMobileTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fullHeaderTitle =
-        branchName.trim().isEmpty ? shopName : '$shopName · $branchName';
+    // While the shop's name is still being read, the branch alone.
+    final fullHeaderTitle = branchName.trim().isEmpty
+        ? shopName
+        : shopName.trim().isEmpty
+        ? branchName
+        : '$shopName · $branchName';
     final showChevron = showBranchChevron || onBranchTap != null;
 
     return Padding(
@@ -244,7 +246,9 @@ class AppMobileTopBar extends StatelessWidget {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Container(
-                                constraints: const BoxConstraints(minHeight: 34),
+                                constraints: const BoxConstraints(
+                                  minHeight: 34,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 5,
@@ -387,8 +391,9 @@ class _SegmentItem<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg =
-        isSelected ? AppDesignColors.primary : AppDesignColors.textSecondary;
+    final fg = isSelected
+        ? AppDesignColors.primary
+        : AppDesignColors.textSecondary;
     return Semantics(
       button: true,
       selected: isSelected,
@@ -405,7 +410,9 @@ class _SegmentItem<T> extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 40),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           decoration: BoxDecoration(
-            color: isSelected ? AppDesignColors.primaryTint : Colors.transparent,
+            color: isSelected
+                ? AppDesignColors.primaryTint
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: FittedBox(
@@ -417,8 +424,7 @@ class _SegmentItem<T> extends StatelessWidget {
                   item.icon,
                   size: 16,
                   color: fg,
-                  duotoneColor:
-                      isSelected ? AppDesignColors.surfaceCard : null,
+                  duotoneColor: isSelected ? AppDesignColors.surfaceCard : null,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -460,9 +466,7 @@ class AppBottomNavBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
         color: AppDesignColors.surfaceCard,
-        border: Border(
-          top: BorderSide(color: AppDesignColors.borderSubtle),
-        ),
+        border: Border(top: BorderSide(color: AppDesignColors.borderSubtle)),
       ),
       child: SafeArea(
         top: false,
@@ -496,12 +500,12 @@ class AppBottomNavBar extends StatelessWidget {
       };
 
   AppIcons _iconFor(AppMobileNavTab tab) => switch (tab) {
-        AppMobileNavTab.home => AppIcons.navHome,
-        AppMobileNavTab.khata => AppIcons.navKhata,
-        AppMobileNavTab.dashboard => AppIcons.navDashboard,
-        AppMobileNavTab.sales => AppIcons.navSales,
-        AppMobileNavTab.more => AppIcons.navMore,
-      };
+    AppMobileNavTab.home => AppIcons.navHome,
+    AppMobileNavTab.khata => AppIcons.navKhata,
+    AppMobileNavTab.dashboard => AppIcons.navDashboard,
+    AppMobileNavTab.sales => AppIcons.navSales,
+    AppMobileNavTab.more => AppIcons.navMore,
+  };
 }
 
 class _BottomNavItem extends StatelessWidget {
@@ -644,7 +648,8 @@ class AppStickyCartBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final itemsText = l10n?.itemsCount(itemCount) ??
+    final itemsText =
+        l10n?.itemsCount(itemCount) ??
         '$itemCount ${itemCount == 1 ? 'item' : 'items'}';
     final payLabel = l10n?.reviewAndPay ?? 'Review & Pay';
 
@@ -716,7 +721,10 @@ class AppStickyCartBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(11),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 42, maxWidth: 168),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: AppDesignColors.surfaceCard,
                   borderRadius: BorderRadius.circular(11),

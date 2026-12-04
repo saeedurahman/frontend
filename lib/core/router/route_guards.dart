@@ -17,6 +17,7 @@ class AuthGuard extends ChangeNotifier {
 
   final SecureStorage _secureStorage;
   bool _isAuthenticated = false;
+  bool _isDemo = false;
   bool _subscriptionBlocked = false;
   bool _leaseBlocked = false;
   UserModel? _cachedUser;
@@ -27,6 +28,7 @@ class AuthGuard extends ChangeNotifier {
       () => sl<BusinessSessionCubit>().state.flags;
 
   bool get isAuthenticated => _isAuthenticated;
+  bool get isDemo => _isDemo;
   bool get isSubscriptionBlocked => _subscriptionBlocked || _leaseBlocked;
 
   UserAccess get access => _cachedUser == null
@@ -53,8 +55,10 @@ class AuthGuard extends ChangeNotifier {
   Future<void> checkAuth() async {
     _isAuthenticated = await _secureStorage.hasValidSession();
     if (_isAuthenticated) {
+      _isDemo = await _secureStorage.getIsDemo();
       _cachedUser = await sl<AuthLocalDataSource>().getCachedUser();
     } else {
+      _isDemo = false;
       _cachedUser = null;
       _subscriptionBlocked = false;
     }
@@ -91,9 +95,16 @@ class AuthGuard extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDemo(bool value) {
+    if (_isDemo == value) return;
+    _isDemo = value;
+    notifyListeners();
+  }
+
   void setAuthenticated(bool value) {
     _isAuthenticated = value;
     if (!value) {
+      _isDemo = false;
       _cachedUser = null;
       _subscriptionBlocked = false;
       _leaseBlocked = false;

@@ -1,8 +1,15 @@
+import 'package:flutter/foundation.dart';
+
 abstract final class ApiConstants {
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:8000/api/v1',
-  );
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String liveBaseUrl =
+      'https://sasbackend-production-da228f1a.up.railway.app/api/v1';
+  static const String debugDefaultBaseUrl = 'http://localhost:8000/api/v1';
+
+  static String get baseUrl {
+    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
+    return kReleaseMode ? liveBaseUrl : debugDefaultBaseUrl;
+  }
 
   // Reachability probe (cheap, unauthenticated)
   static const String serverTime = '/time';
@@ -13,6 +20,8 @@ abstract final class ApiConstants {
   static const String refreshToken = '/auth/refresh';
   static const String logout = '/auth/logout';
   static const String pinLogin = '/auth/login/pin';
+  static const String demoTypes = '/auth/demo/types';
+  static const String demoLogin = '/auth/demo';
   static const String me = '/auth/me';
   static const String subscriptionStatus = '/subscription/status';
   static const String changePassword = '/auth/change-password';

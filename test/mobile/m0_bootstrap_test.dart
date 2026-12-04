@@ -8,7 +8,7 @@ void main() {
   test('AppBrand.pakKhata exposes Pak Khata name and single placeholder id', () {
     expect(AppBrand.pakKhata.key, 'pakkhata');
     expect(AppBrand.pakKhata.appName, 'Pak Khata');
-    expect(AppBrand.pakKhata.packageName, 'com.example.pakkhata');
+    expect(AppBrand.pakKhata.packageName, 'com.amanahtech.pakkhata');
     expect(AppBrand.pakKhata.receiptPoweredBy, 'Powered by Pak Khata');
   });
 

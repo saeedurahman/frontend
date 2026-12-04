@@ -184,50 +184,18 @@ class _LoginFormWidgetState extends State<LoginFormWidget> {
           const SizedBox(height: AppDimensions.spacingLg),
           const Divider(color: AppColors.border),
           const SizedBox(height: AppDimensions.spacingLg),
-          Material(
-            color: AppColors.inputFill,
-            borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-            child: InkWell(
-              onTap: () => context.go(RouteNames.pinLogin),
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.spacingMd,
-                  vertical: AppDimensions.spacingMd,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.dialpad_rounded,
-                        color: AppColors.primary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: AppDimensions.spacingMd),
-                    Expanded(
-                      child: Text(
-                        'PIN se Login Karein',
-                        style: AppTextStyles.titleMedium.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _OptionRow(
+            icon: Icons.dialpad_rounded,
+            label: 'PIN se Login Karein',
+            onTap: () => context.go(RouteNames.pinLogin),
+          ),
+          const SizedBox(height: AppDimensions.spacingSm),
+          _OptionRow(
+            key: const Key('login-try-demo'),
+            icon: Icons.storefront_rounded,
+            label: 'Try demo',
+            subtitle: 'Explore a sample business, no sign-up',
+            onTap: () => context.go(RouteNames.demo),
           ),
           const SizedBox(height: AppDimensions.spacingXl),
           Row(
@@ -252,6 +220,80 @@ class _LoginFormWidgetState extends State<LoginFormWidget> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A full-width choice under the sign-in form (PIN login, Try demo).
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.inputFill,
+      borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.spacingMd,
+            vertical: AppDimensions.spacingMd,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: AppColors.primary, size: 24),
+              ),
+              const SizedBox(width: AppDimensions.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

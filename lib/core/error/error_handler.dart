@@ -67,10 +67,17 @@ class ErrorHandler {
       case 402:
         return SubscriptionFailure.fromBody(data);
       case 403:
+        final code = ApiErrorParser.code(data);
+        if (code == 'demo_read_only') {
+          return const PermissionDeniedFailure(
+            'This is a demo, this action is disabled',
+            'demo_read_only',
+          );
+        }
         final msg = ApiErrorParser.message(data, fallback: '');
         return PermissionDeniedFailure(
           msg.isNotEmpty ? msg : "You don't have permission to do this.",
-          ApiErrorParser.code(data),
+          code,
         );
       case 404:
         return NotFoundFailure(

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frantend/features/auth/domain/entities/demo_type_info.dart';
 import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/error/exceptions.dart';
 import 'package:frantend/core/error/failures.dart';
@@ -21,11 +22,20 @@ import 'package:frantend/features/auth/presentation/widgets/pin_keypad.dart';
 import 'package:frantend/features/users/data/datasources/users_remote_datasource.dart';
 import 'package:frantend/core/lifecycle/local_data_lifecycle.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/features/users/presentation/widgets/reset_pin_dialog.dart';
 
 import '../helpers/fake_http.dart';
 
 class _FakeAuthRepository implements AuthRepository {
+  @override
+  Future<Either<Failure, List<DemoTypeInfo>>> fetchDemoTypes() async =>
+      const Right([]);
+
+  @override
+  Future<Either<Failure, User>> startDemo(String type) async =>
+      const Left(AuthFailure('Demo is not part of this test'));
+
   Either<Failure, User> loginResult = const Left(AuthFailure('Invalid credentials'));
   Either<Failure, void> changeResult = const Right(null);
   int loginCalls = 0;
@@ -477,4 +487,6 @@ class _StubDioClient implements DioClient {
 
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }

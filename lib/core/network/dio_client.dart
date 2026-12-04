@@ -12,6 +12,7 @@ import 'package:frantend/core/network/interceptors/logging_interceptor.dart';
 import 'package:frantend/core/network/interceptors/retry_interceptor.dart';
 import 'package:frantend/core/network/interceptors/subscription_interceptor.dart';
 import 'package:frantend/core/network/interceptors/timeout_interceptor.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/storage/secure_storage.dart';
 import 'package:injectable/injectable.dart';
 
@@ -47,7 +48,20 @@ class DioClient {
       },
     );
 
+    _sharedReads = SharedReads(
+      _dio,
+      session: () async => '${await secureStorage.getTenantId()}'
+          ':${await secureStorage.getAccessToken()}',
+    );
+
     _dio.interceptors.addAll([
+      // A write makes every shared read answer old.
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method.toUpperCase() != 'GET') sharedReads.forget();
+          handler.next(options);
+        },
+      ),
       TimeoutInterceptor(),
       DeviceHeaderInterceptor(
         deviceId: () => sl<DeviceIdentity>().deviceId(),
@@ -66,6 +80,11 @@ class DioClient {
   }
 
   late final Dio _dio;
+
+  /// `/settings`, `/business/me`, `/branches`: one request for a burst of
+  /// identical reads (see [SharedReads]).
+  late final SharedReads _sharedReads;
+  SharedReads get sharedReads => _sharedReads;
 
   Dio get dio => _dio;
 }

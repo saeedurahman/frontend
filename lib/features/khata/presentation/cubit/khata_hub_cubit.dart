@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:frantend/core/offline/local_first_reads.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/data_changes/auto_refresh.dart';
@@ -237,6 +238,13 @@ class KhataHubCubit extends Cubit<KhataHubState>
       ),
     );
 
+    // Mobile: what this device knows is on screen at once; the server's
+    // figures replace it when they arrive.
+    if (LocalFirstReads.enabled && state.list == null) {
+      await _showFromDevice(read, query);
+      if (isStale(read)) return;
+    }
+
     final overview = _repository.overview(branchId: _branchId);
     final first = await _repository.hub(
       query,
@@ -283,6 +291,36 @@ class KhataHubCubit extends Cubit<KhataHubState>
         );
       },
     );
+  }
+
+  Future<void> _showFromDevice(int read, HubQuery query) async {
+    final totals = await _repository.overview(
+      branchId: _branchId,
+      deviceOnly: true,
+    );
+    final first = await _repository.hub(
+      query,
+      limit: pageSize,
+      deviceOnly: true,
+    );
+    if (isStale(read)) return;
+    totals.fold((_) {}, (data) => emit(state.copyWith(overview: data)));
+    first.fold((_) {}, (data) {
+      if (state.list != null) return;
+      emit(
+        state.copyWith(
+          list: HubList(
+            page: data.value,
+            rows: data.value.items,
+            // Not "offline": the server is being asked right now.
+            offline: false,
+            asOf: data.asOf,
+            allBranches: data.allBranches,
+          ),
+          loading: false,
+        ),
+      );
+    });
   }
 
   /// A refresh that fails keeps the rows; a new filter must not show rows

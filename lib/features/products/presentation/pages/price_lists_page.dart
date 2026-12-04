@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/constants/app_colors.dart';
@@ -657,7 +658,7 @@ class _PriceListDetailPanel extends StatelessWidget {
                                           color: Colors.grey.shade200,
                                           borderRadius: BorderRadius.circular(4),
                                         ),
-                                        child: Text('${item.minQty} units', style: const TextStyle(fontSize: 12)),
+                                        child: Text('${DecimalUtils.plainQty(item.minQty)} units', style: const TextStyle(fontSize: 12)),
                                       ),
                                     ),
                                     Expanded(

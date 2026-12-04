@@ -343,6 +343,63 @@ class SyncStore {
 
   Future<bool> get hasSnapshot async => (await meta(snapshotCompleteKey)) == '1';
 
+  /// The entity order of the first download (the server sends reference data
+  /// first) and the furthest entity it has delivered so far.
+  static const snapshotEntitiesKey = 'snapshot_entities';
+  static const snapshotReachedKey = 'snapshot_reached';
+
+  /// What the selling screens need: products, prices, stock and customers.
+  static const catalogEntities = {
+    'category',
+    'unit',
+    'tax_rate',
+    'product',
+    'product_variation',
+    'barcode',
+    'price_list',
+    'price_list_item',
+    'customer',
+    'stock_level',
+  };
+
+  /// Suppliers and what is owed to them (sent after the sales history).
+  static const supplierEntities = {'supplier', 'supplier_balance'};
+
+  /// Records how far the first download got (same transaction as the page).
+  Future<void> noteSnapshotProgress(
+    List<String> entities,
+    Iterable<SyncChange> changes,
+  ) async {
+    if (entities.isNotEmpty) {
+      await setMeta(snapshotEntitiesKey, entities.join(','));
+    }
+    if (changes.isNotEmpty) {
+      await setMeta(snapshotReachedKey, changes.last.entity);
+    }
+  }
+
+  /// True when every one of [names] is fully on this device: the first
+  /// download is complete, or it has moved past them. An entity this user
+  /// does not receive counts as ready.
+  Future<bool> entitiesReady(Set<String> names) async {
+    if (await hasSnapshot) return true;
+    final order = (await meta(snapshotEntitiesKey) ?? '')
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final reached = await meta(snapshotReachedKey);
+    if (order.isEmpty || reached == null) return false;
+    final at = order.indexOf(reached);
+    if (at < 0) return false;
+    for (final name in names) {
+      final i = order.indexOf(name);
+      if (i >= at) return false;
+    }
+    return true;
+  }
+
+  Future<bool> get catalogReady => entitiesReady(catalogEntities);
+
   /// Next device receipt number (1, 2, 3 ...), never reused, survives wipes.
   Future<int> nextReceiptNumber() async {
     final current = int.tryParse(await meta(receiptCounterKey) ?? '') ?? 0;
@@ -451,7 +508,8 @@ class SyncStore {
   /// The screens a pulled row of [entity] belongs to.
   static Set<DataTopic> _entityTopics(String entity) => switch (entity) {
         'customer' ||
-        'customer_balance' =>
+        'customer_balance' ||
+        'customer_ledger' =>
           const {DataTopic.customers, DataTopic.customerLedger},
         'supplier' ||
         'supplier_balance' ||
@@ -475,6 +533,11 @@ class SyncStore {
         'shift_summary' =>
           const {DataTopic.shifts},
         'sale_summary' => const {DataTopic.sales},
+        'stock_batch' => const {DataTopic.stock},
+        'user' => const {DataTopic.users},
+        'role' => const {DataTopic.roles, DataTopic.users},
+        // Tax and price settings ride on the business settings row.
+        'settings' => const {DataTopic.taxRates},
         'receipt_layout' ||
         'receipt_layout_assignment' =>
           const {DataTopic.receiptLayouts},

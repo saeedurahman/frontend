@@ -18,6 +18,7 @@ import 'package:frantend/features/products/presentation/cubit/product_form_state
 import 'package:frantend/features/products/presentation/utils/variation_utils.dart';
 import 'package:injectable/injectable.dart';
 import 'package:frantend/core/platform/image_picker_service.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 
 @injectable
 class ProductFormCubit extends Cubit<ProductFormState> {
@@ -34,21 +35,22 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     required AuthLocalDataSource authLocalDataSource,
     ImagePickerService? imagePickerService,
     @ignoreParam Future<String?> Function()? localDefaultPriceListId,
-    @ignoreParam Future<void> Function(Map<String, dynamic> priceListItem)? onPriceSaved,
-  })  : _localDefaultPriceListId = localDefaultPriceListId,
-        _onPriceSaved = onPriceSaved,
-        _getProductById = getProductByIdUseCase,
-        _createProduct = createProductUseCase,
-        _updateProduct = updateProductUseCase,
-        _addVariation = addVariationUseCase,
-        _addBarcode = addBarcodeUseCase,
-        _getPriceLists = getPriceListsUseCase,
-        _getProductPrice = getProductPriceUseCase,
-        _setProductPrice = setProductPriceUseCase,
-        _imageUpload = imageUploadService,
-        _authLocal = authLocalDataSource,
-        _imagePicker = imagePickerService ?? const WindowsImagePickerService(),
-        super(const ProductFormState());
+    @ignoreParam
+    Future<void> Function(Map<String, dynamic> priceListItem)? onPriceSaved,
+  }) : _localDefaultPriceListId = localDefaultPriceListId,
+       _onPriceSaved = onPriceSaved,
+       _getProductById = getProductByIdUseCase,
+       _createProduct = createProductUseCase,
+       _updateProduct = updateProductUseCase,
+       _addVariation = addVariationUseCase,
+       _addBarcode = addBarcodeUseCase,
+       _getPriceLists = getPriceListsUseCase,
+       _getProductPrice = getProductPriceUseCase,
+       _setProductPrice = setProductPriceUseCase,
+       _imageUpload = imageUploadService,
+       _authLocal = authLocalDataSource,
+       _imagePicker = imagePickerService ?? const WindowsImagePickerService(),
+       super(const ProductFormState());
 
   final GetProductByIdUseCase _getProductById;
   final CreateProductUseCase _createProduct;
@@ -67,7 +69,8 @@ class ProductFormCubit extends Cubit<ProductFormState> {
   /// Called after a price was saved, with the saved `price_list_item` (same
   /// keys as the sync feed), so the local copy (POS, product lists) has it at
   /// once and a pull can follow.
-  final Future<void> Function(Map<String, dynamic> priceListItem)? _onPriceSaved;
+  final Future<void> Function(Map<String, dynamic> priceListItem)?
+  _onPriceSaved;
   final ImagePickerService _imagePicker;
 
   Future<bool> _canManagePrices() async {
@@ -82,9 +85,9 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     final withId = state.variations.where((v) => v.id != null).toList();
     if (withId.isEmpty) return null;
     final defaultVar = withId.cast<VariationFormItem?>().firstWhere(
-          (v) => v!.isDefault,
-          orElse: () => withId.first,
-        );
+      (v) => v!.isDefault,
+      orElse: () => withId.first,
+    );
     return defaultVar?.id;
   }
 
@@ -99,9 +102,13 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     try {
       final local = await _localDefaultPriceListId?.call();
       if (local != null) return (id: local, error: null);
-      AppLogger.debug('Price list lookup: none in local data (price_list entity empty)');
+      AppLogger.debug(
+        'Price list lookup: none in local data (price_list entity empty)',
+      );
     } catch (e) {
-      AppLogger.warning('Price list lookup: local read failed (${e.runtimeType})');
+      AppLogger.warning(
+        'Price list lookup: local read failed (${e.runtimeType})',
+      );
     }
 
     String? error;
@@ -109,12 +116,16 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     final online = listsResult.fold<String?>(
       (failure) {
         error = failure.message;
-        AppLogger.warning('Price list lookup: GET /prices/lists failed: ${failure.message}');
+        AppLogger.warning(
+          'Price list lookup: GET /prices/lists failed: ${failure.message}',
+        );
         return null;
       },
       (lists) {
         if (lists.isEmpty) return null;
-        return lists.firstWhere((l) => l.isDefault, orElse: () => lists.first).id;
+        return lists
+            .firstWhere((l) => l.isDefault, orElse: () => lists.first)
+            .id;
       },
     );
     if (online != null) return (id: online, error: null);
@@ -122,17 +133,13 @@ class ProductFormCubit extends Cubit<ProductFormState> {
 
     AppLogger.warning('Price list lookup: server has none, creating default');
     final created = await _getPriceLists.createDefault();
-    return created.fold(
-      (failure) {
-        AppLogger.warning('Price list create failed: ${failure.message}');
-        return (id: null, error: failure.message);
-      },
-      (list) => (id: list.id, error: null),
-    );
+    return created.fold((failure) {
+      AppLogger.warning('Price list create failed: ${failure.message}');
+      return (id: null, error: failure.message);
+    }, (list) => (id: list.id, error: null));
   }
 
-  void clearPriceSaveSuccess() =>
-      emit(state.copyWith(priceSaveSuccess: false));
+  void clearPriceSaveSuccess() => emit(state.copyWith(priceSaveSuccess: false));
 
   Future<void> loadProductPrice() async {
     final productId = state.productId;
@@ -149,10 +156,7 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     await priceResult.fold(
       (failure) async {
         emit(
-          state.copyWith(
-            isLoadingPrice: false,
-            priceError: failure.message,
-          ),
+          state.copyWith(isLoadingPrice: false, priceError: failure.message),
         );
       },
       (price) async {
@@ -175,9 +179,10 @@ class ProductFormCubit extends Cubit<ProductFormState> {
   Future<bool> saveProductPrice({
     required String unitPrice,
     String? minQty,
+    String? productId,
   }) async {
-    final productId = state.productId;
-    if (productId == null) return false;
+    final targetProductId = productId ?? state.productId;
+    if (targetProductId == null) return false;
 
     final trimmed = unitPrice.trim();
     final parsed = Decimal.tryParse(trimmed);
@@ -196,7 +201,8 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     if (listId == null) {
       emit(
         state.copyWith(
-          priceError: resolved.error ?? 'No price list configured for this business',
+          priceError:
+              resolved.error ?? 'No price list configured for this business',
           priceSaveSuccess: false,
         ),
       );
@@ -212,7 +218,7 @@ class ProductFormCubit extends Cubit<ProductFormState> {
       if (variationId != null) 'variation_id': variationId,
     };
 
-    final result = await _setProductPrice(productId, listId, body);
+    final result = await _setProductPrice(targetProductId, listId, body);
     Map<String, dynamic>? savedItem;
     final saveOutcome = result.fold(
       (failure) {
@@ -231,10 +237,11 @@ class ProductFormCubit extends Cubit<ProductFormState> {
           savedItem = {
             'id': saved.id,
             'price_list_id': saved.priceListId ?? listId,
-            'product_id': productId,
+            'product_id': targetProductId,
             'variation_id': saved.variationId ?? variationId,
             'unit_price': saved.unitPrice ?? trimmed,
-            'min_qty': saved.minQty ??
+            'min_qty':
+                saved.minQty ??
                 (minQty == null || minQty.trim().isEmpty ? '1' : minQty.trim()),
           };
         }
@@ -346,8 +353,10 @@ class ProductFormCubit extends Cubit<ProductFormState> {
   void updateLocalImagePath(String? path) =>
       emit(state.copyWith(localImagePath: path));
 
-  Future<void> pickAndUploadImage() async {
-    final pickedPath = await _imagePicker.pickImage();
+  Future<void> pickAndUploadImage({
+    ImageSource source = ImageSource.gallery,
+  }) async {
+    final pickedPath = await _imagePicker.pickImage(source: source);
     if (pickedPath == null) return;
 
     final file = File(pickedPath);
@@ -371,10 +380,7 @@ class ProductFormCubit extends Cubit<ProductFormState> {
       );
     } on ImageUploadException catch (e) {
       emit(
-        state.copyWith(
-          isUploadingImage: false,
-          imageUploadError: e.message,
-        ),
+        state.copyWith(isUploadingImage: false, imageUploadError: e.message),
       );
     } catch (_) {
       emit(
@@ -385,6 +391,7 @@ class ProductFormCubit extends Cubit<ProductFormState> {
       );
     }
   }
+
   void updateCategoryId(String? id) =>
       emit(state.copyWith(selectedCategoryId: id));
   void updateBrandId(String? id) => emit(state.copyWith(selectedBrandId: id));
@@ -401,7 +408,8 @@ class ProductFormCubit extends Cubit<ProductFormState> {
   void updateTaxRateId(String? id) => emit(state.copyWith(taxRateId: id));
   void updateIsTaxExempt(bool value) =>
       emit(state.copyWith(isTaxExempt: value));
-  void updateTrackExpiry(bool value) => emit(state.copyWith(trackExpiry: value));
+  void updateTrackExpiry(bool value) =>
+      emit(state.copyWith(trackExpiry: value));
   void updateShelfLifeDays(int? days) =>
       emit(state.copyWith(shelfLifeDays: days));
   void updateMinStockLevel(String? value) =>
@@ -441,7 +449,9 @@ class ProductFormCubit extends Cubit<ProductFormState> {
   }
 
   void addBarcodeRow() {
-    emit(state.copyWith(barcodes: [...state.barcodes, const BarcodeFormItem()]));
+    emit(
+      state.copyWith(barcodes: [...state.barcodes, const BarcodeFormItem()]),
+    );
   }
 
   void removeBarcodeRow(int index) {
@@ -598,8 +608,9 @@ class ProductFormCubit extends Cubit<ProductFormState> {
         },
         (_) async {
           final newVariationIds = <String, String>{};
-          for (final entry
-              in variations.asMap().entries.where((e) => e.value.name.trim().isNotEmpty)) {
+          for (final entry in variations.asMap().entries.where(
+            (e) => e.value.name.trim().isNotEmpty,
+          )) {
             final v = entry.value;
             if (v.id == null) {
               final result = await _addVariation(productId, {

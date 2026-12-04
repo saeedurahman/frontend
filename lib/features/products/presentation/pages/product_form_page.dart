@@ -1,4 +1,5 @@
 import 'package:frantend/features/products/presentation/widgets/product_tax_card.dart';
+import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/settings/data/models/tax_rate_model.dart';
 import 'package:frantend/features/settings/domain/usecases/settings_usecases.dart';
 import 'package:frantend/shared/widgets/sync/offline_aware.dart';
@@ -347,7 +348,7 @@ class _PricingTabState extends State<_PricingTab> {
                         ),
                         if (state.minQty != null && state.minQty!.isNotEmpty)
                           Text(
-                            'Min qty: ${state.minQty}',
+                            'Min qty: ${DecimalUtils.plainQty(state.minQty)}',
                             style: AppTextStyles.bodySmall,
                           ),
                       ],

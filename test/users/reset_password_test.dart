@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/features/users/data/datasources/users_remote_datasource.dart';
 import 'package:frantend/features/users/presentation/widgets/reset_password_dialog.dart';
 
@@ -12,6 +13,8 @@ class _StubDioClient implements DioClient {
 
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 void main() {

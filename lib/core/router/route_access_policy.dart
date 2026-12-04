@@ -17,6 +17,7 @@ abstract final class RouteAccessPolicy {
     RouteNames.landing,
     RouteNames.login,
     RouteNames.pinLogin,
+    RouteNames.demo,
     RouteNames.register,
     RouteNames.registerStep1,
     RouteNames.registerStep2,
@@ -60,7 +61,8 @@ abstract final class RouteAccessPolicy {
 
     if (path == RouteNames.login ||
         path == RouteNames.landing ||
-        path == RouteNames.pinLogin) {
+        path == RouteNames.pinLogin ||
+        path == RouteNames.demo) {
       return homeRoute;
     }
 

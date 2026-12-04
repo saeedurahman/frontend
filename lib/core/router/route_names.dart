@@ -6,6 +6,9 @@ abstract final class RouteNames {
   static const String landing = '/landing';
   static const String login = '/login';
   static const String pinLogin = '/login/pin';
+
+  /// "Choose your business" for a demo (public: under /login).
+  static const String demo = '/login/demo';
   static const String register = '/register';
   static const String registerStep1 = '/register/step1';
   static const String registerStep2 = '/register/step2';

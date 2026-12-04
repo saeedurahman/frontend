@@ -10,6 +10,14 @@ abstract final class DecimalUtils {
     return value.toStringAsFixed(fractionDigits);
   }
 
+  /// A quantity as people write it: "1.0000" -> "1", "2.5000" -> "2.5".
+  /// Text that is not a number is returned unchanged.
+  static String plainQty(String? raw) {
+    final text = raw?.trim() ?? '';
+    final value = Decimal.tryParse(text);
+    return value == null ? text : value.toString();
+  }
+
   static Decimal add(Decimal a, Decimal b) => a + b;
 
   static Decimal subtract(Decimal a, Decimal b) => a - b;

@@ -109,6 +109,14 @@ class _Session extends Fake implements LoadBusinessSessionUseCase {
 }
 
 class _Local implements AuthLocalDataSource {
+  bool isDemo = false;
+
+  @override
+  Future<void> saveIsDemo(bool value) async => isDemo = value;
+
+  @override
+  Future<bool> getIsDemo() async => isDemo;
+
   _Local(this.storage, this.db);
 
   final FakeSecureStorage storage;

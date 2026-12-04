@@ -1,6 +1,7 @@
 import 'package:frantend/core/sync/sync_config.dart';
 import 'package:frantend/core/sync/sync_models.dart';
 import 'package:frantend/core/sync/sync_store.dart';
+import 'package:frantend/core/sync/sync_timings.dart';
 
 /// What the signed-in user may do, as delivered by the pulled `user` + `role`
 /// rows (README: users carry `role_ids`/`branch_ids`, roles carry
@@ -108,6 +109,7 @@ class PullService {
         }
 
         if (page.changes.isNotEmpty) onWork?.call();
+        final applyWatch = SyncTimings.enabled ? (Stopwatch()..start()) : null;
         await _store.transaction(() async {
           await _store.applyChanges(page.changes);
           await _store.rememberNumbering(
@@ -124,6 +126,13 @@ class PullService {
             await _store.confirmPaymentsFor(awaitingPayments);
           }
         });
+        if (applyWatch != null) {
+          SyncTimings.mark(
+            'pull page: ${page.changes.length} rows applied in '
+            '${applyWatch.elapsedMilliseconds}ms '
+            '[${SyncTimings.countByEntity(page.changes.map((c) => c.entity))}]',
+          );
+        }
         outcome.pages++;
         outcome.changes += page.changes.length;
         outcome.touched.addAll(page.changes.map((c) => c.entity));
@@ -159,6 +168,8 @@ class PullService {
         await _store.setMeta(SyncStore.cursorKey, null);
         await _store.setMeta(SyncStore.snapshotTokenKey, null);
         await _store.setMeta(SyncStore.snapshotCursorKey, null);
+        await _store.setMeta(SyncStore.snapshotEntitiesKey, null);
+        await _store.setMeta(SyncStore.snapshotReachedKey, null);
         await _store.setMeta(_inProgress, '1');
       });
 
@@ -185,6 +196,7 @@ class PullService {
         rows = 0;
         continue;
       }
+      final applyWatch = SyncTimings.enabled ? (Stopwatch()..start()) : null;
       await _store.transaction(() async {
         await _store.applyChanges(page.changes);
         await _store.rememberNumbering(
@@ -193,6 +205,7 @@ class PullService {
         );
         await _store.setMeta(SyncStore.snapshotTokenKey, page.nextPageToken);
         await _store.setMeta(SyncStore.snapshotCursorKey, page.cursor);
+        await _store.noteSnapshotProgress(page.entities, page.changes);
         if (!page.hasMore) {
           // The cursor is only adopted once every page is in.
           await _store.setMeta(SyncStore.cursorKey, page.cursor);
@@ -201,6 +214,14 @@ class PullService {
           await _store.setMeta(SyncStore.snapshotTokenKey, null);
         }
       });
+      if (applyWatch != null) {
+        SyncTimings.mark(
+          'snapshot page ${pages + 1}: ${page.changes.length} rows applied in '
+          '${applyWatch.elapsedMilliseconds}ms '
+          '[${SyncTimings.countByEntity(page.changes.map((c) => c.entity))}]'
+          '${page.hasMore ? '' : ' (snapshot complete)'}',
+        );
+      }
       pages++;
       rows += page.changes.length;
       outcome.changes += page.changes.length;

@@ -38,6 +38,10 @@ class SalesListCubit extends Cubit<SalesListState>
   final GetProductByIdUseCase _getProductById;
   final AuthLocalDataSource _authLocal;
 
+  /// Product names found for each sale, and the sales already looked up.
+  final Map<String, List<String>> _names = {};
+  final Set<String> _namesAsked = {};
+
   Timer? _searchDebounce;
 
   String? _search;
@@ -197,23 +201,38 @@ class SalesListCubit extends Cubit<SalesListState>
     final current = state;
     if (current is! SalesListLoaded) return;
 
-    final targets =
-        current.items.where((item) => item.productNames.isEmpty).toList();
-    if (targets.isEmpty) return;
+    final targets = current.items
+        .where((item) =>
+            item.productNames.isEmpty && !_namesAsked.contains(item.id))
+        .toList();
+    final enrichedById = <String, List<String>>{
+      for (final item in current.items)
+        if (item.productNames.isEmpty && _names.containsKey(item.id))
+          item.id: _names[item.id]!,
+    };
+    if (targets.isEmpty && enrichedById.isEmpty) return;
 
-    final enrichedById = <String, List<String>>{};
+    // Each sale is looked up once per screen: a re-read after a sync must not
+    // ask the server for the same sales (and their products) again.
+    _namesAsked.addAll(targets.map((t) => t.id));
     await Future.wait(
       targets.map((item) async {
         final result = await _getSaleById(item.id);
-        await result.fold((_) async {}, (sale) async {
+        await result.fold((_) async {
+          _namesAsked.remove(item.id);
+        }, (sale) async {
           final names = await SaleProductEnrichment.productNamesForSale(
             sale,
             _getProductById.call,
           );
-          if (names.isNotEmpty) enrichedById[item.id] = names;
+          if (names.isNotEmpty) {
+            enrichedById[item.id] = names;
+            _names[item.id] = names;
+          }
         });
       }),
     );
+    if (enrichedById.isEmpty) return;
 
     if (isClosed) return;
     final latest = state;

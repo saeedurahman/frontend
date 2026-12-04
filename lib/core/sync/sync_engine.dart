@@ -8,6 +8,7 @@ import 'package:frantend/core/sync/pull_service.dart';
 import 'package:frantend/core/sync/push_service.dart';
 import 'package:frantend/core/sync/sync_config.dart';
 import 'package:frantend/core/sync/sync_store.dart';
+import 'package:frantend/core/sync/sync_timings.dart';
 import 'package:frantend/core/utils/logger.dart';
 
 class SyncEngineState {
@@ -18,6 +19,8 @@ class SyncEngineState {
     this.counts = const OutboxCounts(),
     this.progress,
     this.hasData = true,
+    this.catalogReady = true,
+    this.suppliersReady = true,
     this.deviceRevoked = false,
   });
 
@@ -34,6 +37,14 @@ class SyncEngineState {
 
   /// False until the first snapshot has fully arrived.
   final bool hasData;
+
+  /// Products, prices, stock and customers are complete on this device (the
+  /// first download sends them before the sales history). Screens show
+  /// "Preparing your shop" instead of an empty list until then.
+  final bool catalogReady;
+
+  /// Suppliers and their balances are complete on this device.
+  final bool suppliersReady;
   final bool deviceRevoked;
 
   SyncEngineState copyWith({
@@ -45,6 +56,8 @@ class SyncEngineState {
     SnapshotProgress? progress,
     bool clearProgress = false,
     bool? hasData,
+    bool? catalogReady,
+    bool? suppliersReady,
     bool? deviceRevoked,
   }) =>
       SyncEngineState(
@@ -54,6 +67,8 @@ class SyncEngineState {
         counts: counts ?? this.counts,
         progress: clearProgress ? null : (progress ?? this.progress),
         hasData: hasData ?? this.hasData,
+        catalogReady: catalogReady ?? this.catalogReady,
+        suppliersReady: suppliersReady ?? this.suppliersReady,
         deviceRevoked: deviceRevoked ?? this.deviceRevoked,
       );
 }
@@ -142,10 +157,18 @@ class SyncEngine {
   Future<void> refreshState() async {
     final counts = await _store.counts();
     final hasData = await _store.hasSnapshot;
+    final catalogReady = hasData || await _store.catalogReady;
+    final suppliersReady = hasData ||
+        await _store.entitiesReady(SyncStore.supplierEntities);
+    if (catalogReady && !_state.catalogReady) {
+      SyncTimings.mark('catalog ready');
+    }
     final last = await _store.meta(SyncStore.lastPullAtKey);
     _emit(_state.copyWith(
       counts: counts,
       hasData: hasData,
+      catalogReady: catalogReady,
+      suppliersReady: suppliersReady,
       lastSyncedAt: last == null ? null : DateTime.tryParse(last),
     ));
   }
@@ -256,7 +279,9 @@ class SyncEngine {
     try {
       // The user pressed a button: show that something is happening.
       if (manual || forceSnapshot) _working();
+      SyncTimings.mark('sync cycle start');
       final push = await _push.pushAll(onWork: _working);
+      SyncTimings.mark('push done');
       if (push.deviceRevoked) {
         _emit(_state.copyWith(deviceRevoked: true, lastError: push.message));
         await hooks.onDeviceRevoked?.call(push.message ?? 'This device was removed.');
@@ -294,6 +319,10 @@ class SyncEngine {
       });
       _backoff = Duration.zero;
       succeeded = true;
+      SyncTimings.mark(
+        'pull done: ${pull.pages} delta pages, ${pull.changes} rows, '
+        'snapshot=${pull.snapshotRan}',
+      );
     } catch (e, st) {
       AppLogger.error('Sync cycle failed', error: e, stackTrace: st);
       _failedContact(UserErrorMessage.from(e));
@@ -311,6 +340,7 @@ class SyncEngine {
     // Not part of the sync: the screen is already idle while these run.
     try {
       await hooks.afterSync?.call();
+      SyncTimings.mark('after-sync extras done');
     } catch (e) {
       AppLogger.warning('Post-sync extras failed: $e');
     }

@@ -1,14 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:frantend/core/utils/image_urls.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/design/design.dart';
 import 'package:frantend/core/localization/app_localizations.dart';
 import 'package:frantend/core/utils/currency_formatter.dart';
 import 'package:frantend/mobile/widgets/app_buttons.dart';
 import 'package:frantend/mobile/widgets/app_chips.dart';
+import 'package:frantend/mobile/widgets/app_feedback.dart';
 import 'package:frantend/mobile/widgets/app_icon.dart';
 
 /// Category glyph shown on fallback product tiles when no photo is available.
@@ -83,27 +84,15 @@ class AppProductThumbnail extends StatelessWidget {
   final double size;
   final double radius;
 
-  static String? resolveImageUrl(String? raw) {
-    final trimmed = raw?.trim();
-    if (trimmed == null || trimmed.isEmpty) return null;
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    if (trimmed.startsWith('/')) {
-      final base = Uri.tryParse(ApiConstants.baseUrl);
-      if (base != null && base.hasAuthority) {
-        return '${base.scheme}://${base.authority}$trimmed';
-      }
-    }
-    return null;
-  }
+  static String? resolveImageUrl(String? raw) => ImageUrls.absolute(raw);
 
   @override
   Widget build(BuildContext context) {
     final seed = productId ?? category ?? name;
     final swatch = AppDesignColors.initialsSwatchFor(seed);
     final resolvedGlyph = glyph ?? _inferGlyph('$name ${category ?? ''}');
-    final resolvedUrl = resolveImageUrl(imageUrl);
+    // Lists and cards fetch a small, re-encoded copy (never the upload).
+    final resolvedUrl = ImageUrls.thumbnail(resolveImageUrl(imageUrl));
     final hasAnyImage = imageProvider != null || resolvedUrl != null;
 
     Widget fallback() => _FallbackTileBody(
@@ -133,7 +122,12 @@ class AppProductThumbnail extends StatelessWidget {
               fit: BoxFit.cover,
               memCacheWidth: 240,
               memCacheHeight: 240,
-              placeholder: (_, __) => fallback(),
+              fadeInDuration: const Duration(milliseconds: 150),
+              placeholder: (_, __) => AppSkeletonBox(
+                width: size,
+                height: size,
+                radius: radius,
+              ),
               errorWidget: (_, __, ___) => fallback(),
             )
           : fallback(),

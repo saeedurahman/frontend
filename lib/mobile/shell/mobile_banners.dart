@@ -5,18 +5,25 @@ import 'package:frantend/core/sync/sync_status.dart';
 import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 
-/// Top-of-shell status strips for offline connectivity and subscription alerts.
+/// Top-of-shell status strips for demo mode, offline connectivity, and
+/// subscription alerts.
 class MobileShellBanners extends StatelessWidget {
   const MobileShellBanners({
     super.key,
     required this.syncStatus,
     this.subscriptionState = const SubscriptionState(),
+    this.isDemo = false,
+    this.exitingDemo = false,
+    this.onExitDemo,
     this.onOpenSyncCenter,
     this.onRenewTap,
   });
 
   final SyncStatus syncStatus;
   final SubscriptionState subscriptionState;
+  final bool isDemo;
+  final bool exitingDemo;
+  final VoidCallback? onExitDemo;
   final VoidCallback? onOpenSyncCenter;
   final VoidCallback? onRenewTap;
 
@@ -26,7 +33,7 @@ class MobileShellBanners extends StatelessWidget {
     final showOffline = !syncStatus.isOnline;
     final subKind = _resolveSubscriptionBanner(subscriptionState, l10n);
 
-    if (!showOffline && subKind == null) {
+    if (!isDemo && !showOffline && subKind == null) {
       return const SizedBox.shrink();
     }
 
@@ -40,6 +47,14 @@ class MobileShellBanners extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (isDemo)
+            _DemoStrip(
+              key: const Key('mobile-demo-banner'),
+              exiting: exitingDemo,
+              onExitDemo: onExitDemo,
+            ),
+          if (isDemo && (showOffline || subKind != null))
+            const SizedBox(height: AppDesignSpacing.sm),
           if (showOffline)
             AppOfflineBanner(
               key: const Key('mobile-offline-banner'),
@@ -93,6 +108,76 @@ class MobileShellBanners extends StatelessWidget {
       );
     }
     return null;
+  }
+}
+
+class _DemoStrip extends StatelessWidget {
+  const _DemoStrip({
+    super.key,
+    required this.exiting,
+    this.onExitDemo,
+  });
+
+  final bool exiting;
+  final VoidCallback? onExitDemo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppDesignColors.infoTint,
+        borderRadius: AppDesignRadii.inputRadius,
+        border: Border.all(
+          color: AppDesignColors.info.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        children: [
+          const AppIcon(
+            AppIcons.demoStore,
+            size: 16,
+            color: AppDesignColors.info,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Demo mode, data resets daily',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppDesignTypography.labelMd.copyWith(
+                color: AppDesignColors.info,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: exiting ? null : onExitDemo,
+            borderRadius: AppDesignRadii.pillRadius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: exiting
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppDesignColors.info,
+                      ),
+                    )
+                  : Text(
+                      'Exit demo',
+                      style: AppDesignTypography.labelMd.copyWith(
+                        color: AppDesignColors.info,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppDesignColors.info,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

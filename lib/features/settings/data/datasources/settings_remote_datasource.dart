@@ -44,10 +44,11 @@ class SettingsRemoteDataSourceImpl implements SettingsRemoteDataSource {
 
   @override
   Future<BusinessProfileModel> getBusinessProfile() async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      ApiConstants.businessMe,
+    final response = await _dioClient.sharedReads.get(ApiConstants.businessMe);
+    final data = response.data;
+    return BusinessProfileModel.fromJson(
+      data is Map ? Map<String, dynamic>.from(data) : const {},
     );
-    return BusinessProfileModel.fromJson(response.data ?? const {});
   }
 
   @override
@@ -63,7 +64,7 @@ class SettingsRemoteDataSourceImpl implements SettingsRemoteDataSource {
 
   @override
   Future<List<AppSettingModel>> getSettings({String? branchId}) async {
-    final response = await _dio.get<dynamic>(
+    final response = await _dioClient.sharedReads.get(
       ApiConstants.settings,
       queryParameters: {
         if (branchId != null) 'branch_id': branchId,

@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.frantend"
+    namespace = "com.amanahtech.pakkhata"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,8 +20,7 @@ android {
     }
 
     defaultConfig {
-        // Single placeholder applicationId until Play Store id is chosen in M9.
-        applicationId = "com.example.pakkhata"
+        applicationId = "com.amanahtech.pakkhata"
         minSdk = maxOf(24, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

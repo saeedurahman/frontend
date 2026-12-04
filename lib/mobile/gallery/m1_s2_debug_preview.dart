@@ -126,6 +126,14 @@ class _M1S2DebugShellPreviewState extends State<M1S2DebugShellPreview> {
 }
 
 class DebugPreviewAuthLocal implements AuthLocalDataSource {
+  bool isDemo = false;
+
+  @override
+  Future<void> saveIsDemo(bool value) async => isDemo = value;
+
+  @override
+  Future<bool> getIsDemo() async => isDemo;
+
   DebugPreviewAuthLocal(this.user);
   final UserModel user;
 

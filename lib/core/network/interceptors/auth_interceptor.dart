@@ -50,6 +50,8 @@ class AuthInterceptor extends Interceptor {
     ApiConstants.pinLogin,
     ApiConstants.register,
     ApiConstants.refreshToken,
+    ApiConstants.demoTypes,
+    ApiConstants.demoLogin,
   ];
 
   /// True for the credential-exchange endpoints (login, PIN login, register,

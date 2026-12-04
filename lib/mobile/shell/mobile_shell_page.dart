@@ -1,10 +1,15 @@
 import 'dart:async';
 
+import 'package:frantend/core/data_changes/data_change_bus.dart';
+import 'package:frantend/core/offline/local_catalog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/brand/app_brand.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
+import 'package:frantend/mobile/features/inventory/mobile_inventory_page.dart';
+import 'package:frantend/mobile/features/purchases/mobile_purchase_orders_page.dart';
+import 'package:frantend/mobile/features/suppliers/mobile_suppliers_list_page.dart';
 import 'package:frantend/core/design/design.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/localization/app_localizations.dart';
@@ -42,11 +47,13 @@ import 'package:frantend/mobile/features/dashboard/mobile_dashboard_view.dart';
 import 'package:frantend/mobile/features/home/mobile_home_view.dart';
 import 'package:frantend/mobile/features/khata/mobile_khata_hub_view.dart';
 import 'package:frantend/mobile/features/notifications/mobile_notifications_page.dart';
+import 'package:frantend/mobile/features/products/mobile_products_list_page.dart';
 import 'package:frantend/mobile/features/sales/mobile_sales_tab_view.dart';
 import 'package:frantend/mobile/features/sync/mobile_sync_center_page.dart';
 import 'package:frantend/mobile/shell/mobile_access_map.dart';
 import 'package:frantend/mobile/shell/mobile_banners.dart';
 import 'package:frantend/mobile/shell/mobile_branch_selector_sheet.dart';
+import 'package:frantend/mobile/shell/mobile_coming_soon.dart';
 import 'package:frantend/mobile/shell/mobile_more_page.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 import 'package:frantend/shared/widgets/layout/sign_out_flow.dart'
@@ -77,6 +84,8 @@ class MobileShellPage extends StatefulWidget {
     this.onOpenDebugGallery,
     this.onOpenSyncCenterOverride,
     this.initialGrid,
+    this.isDemoOverride,
+    this.onExitDemoOverride,
   });
 
   final UserAccess? accessOverride;
@@ -98,6 +107,8 @@ class MobileShellPage extends StatefulWidget {
   final VoidCallback? onOpenDebugGallery;
   final VoidCallback? onOpenSyncCenterOverride;
   final bool? initialGrid;
+  final bool? isDemoOverride;
+  final Future<void> Function()? onExitDemoOverride;
 
   @override
   State<MobileShellPage> createState() => _MobileShellPageState();
@@ -108,6 +119,7 @@ class _MobileShellPageState extends State<MobileShellPage> {
   UserModel? _cachedUser;
   String? _signOutError;
   bool _signingOut = false;
+  bool _exitingDemo = false;
 
   late final BranchSelectorCubit? _branchCubit =
       widget.branchSelectorCubit ??
@@ -188,16 +200,68 @@ class _MobileShellPageState extends State<MobileShellPage> {
           ? sl<SyncStatusSource>()
           : const StubSyncStatusSource());
 
+  /// The business name from the pulled settings, for a signed-in user whose
+  /// cached profile lacks it.
+  String? _pulledBusinessName;
+  StreamSubscription<DataChange>? _settingsSub;
+
+  /// What the top bar calls the shop: its name ("Sehat Pharmacy Demo"),
+  /// never the sign-in code ("demo-pharmacy") unless nothing else is known.
+  String _shopName() {
+    String? clean(String? v) => v?.trim().isNotEmpty == true ? v!.trim() : null;
+    final name = clean(_cachedUser?.businessName) ?? clean(_pulledBusinessName);
+    if (name != null) return name;
+    // The signed-in user is read from the device a moment after the first
+    // frame: show nothing rather than a label that is replaced at once.
+    if (!_userRead) return '';
+    return clean(_cachedUser?.businessSlug) ?? AppBrand.current.shortName;
+  }
+
+  /// The cached user has been read (or was given).
+  bool _userRead = false;
+
+  Future<void> _readPulledBusinessName() async {
+    if (!sl.isRegistered<LocalCatalog>()) return;
+    try {
+      final settings = await sl<LocalCatalog>().settings();
+      final name = settings?['business_name']?.toString().trim();
+      if (mounted &&
+          name != null &&
+          name.isNotEmpty &&
+          name != _pulledBusinessName) {
+        setState(() => _pulledBusinessName = name);
+      }
+    } catch (_) {
+      // The top bar keeps whatever name it has.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _cachedUser = widget.userOverride;
+    if (widget.userOverride == null) {
+      unawaited(_readPulledBusinessName());
+      // The settings row arrives with the first download.
+      _settingsSub = DataChangeBus.instance.changes
+          .where((c) => c.topics.contains(DataTopic.taxRates))
+          .listen((_) => unawaited(_readPulledBusinessName()));
+    }
     if (_cachedUser == null && sl.isRegistered<AuthLocalDataSource>()) {
       unawaited(
-        sl<AuthLocalDataSource>().getCachedUser().then((user) {
-          if (mounted && user != null) setState(() => _cachedUser = user);
-        }),
+        sl<AuthLocalDataSource>()
+            .getCachedUser()
+            .then<UserModel?>((user) => user, onError: (_) => null)
+            .then((user) {
+              if (!mounted) return;
+              setState(() {
+                _userRead = true;
+                if (user != null) _cachedUser = user;
+              });
+            }),
       );
+    } else {
+      _userRead = true;
     }
     if (_ownedPosCubit != null) {
       unawaited(_ownedPosCubit.init());
@@ -206,6 +270,7 @@ class _MobileShellPageState extends State<MobileShellPage> {
 
   @override
   void dispose() {
+    unawaited(_settingsSub?.cancel());
     unawaited(_ownedPosCubit?.close() ?? Future<void>.value());
     unawaited(_ownedCustomersCubit?.close() ?? Future<void>.value());
     unawaited(_ownedSuppliersCubit?.close() ?? Future<void>.value());
@@ -273,7 +338,41 @@ class _MobileShellPageState extends State<MobileShellPage> {
     });
   }
 
+  Future<void> _handleExitDemo() async {
+    if (_exitingDemo) return;
+    setState(() => _exitingDemo = true);
+    try {
+      if (widget.onExitDemoOverride != null) {
+        await widget.onExitDemoOverride!();
+      } else {
+        await SessionServices.exitDemo();
+      }
+    } finally {
+      if (mounted) setState(() => _exitingDemo = false);
+    }
+  }
+
   void _handleMoreAction(MobileMoreAction action) {
+    if (action == MobileMoreAction.products) {
+      unawaited(MobileProductsListPage.open(context, access: _resolveAccess()));
+      return;
+    }
+    if (action == MobileMoreAction.inventory) {
+      unawaited(MobileInventoryPage.open(context, access: _resolveAccess()));
+      return;
+    }
+    if (action == MobileMoreAction.purchases) {
+      unawaited(
+        MobilePurchaseOrdersPage.open(context, access: _resolveAccess()),
+      );
+      return;
+    }
+    if (action == MobileMoreAction.suppliers) {
+      unawaited(
+        MobileSuppliersListPage.open(context, access: _resolveAccess()),
+      );
+      return;
+    }
     if (action == MobileMoreAction.syncCenter) {
       _openSyncCenter();
       return;
@@ -285,7 +384,11 @@ class _MobileShellPageState extends State<MobileShellPage> {
       return;
     }
     final name = switch (action) {
-      MobileMoreAction.cashRegister => 'Cash Register',
+      MobileMoreAction.products => 'Products & Catalog',
+      MobileMoreAction.inventory => 'Inventory & Stock',
+      MobileMoreAction.purchases => 'Purchase Orders',
+      MobileMoreAction.suppliers => 'Suppliers',
+      MobileMoreAction.cashRegister => 'Cash Register & Shifts',
       MobileMoreAction.expenses => 'Expenses',
       MobileMoreAction.reports => 'Reports & Exports',
       MobileMoreAction.staff => 'Staff & Roles',
@@ -294,6 +397,17 @@ class _MobileShellPageState extends State<MobileShellPage> {
       MobileMoreAction.printerSettings => 'Printer & Settings',
       MobileMoreAction.helpSupport => 'Help & Support',
     };
+    // Sections from Phase M6 on that are not built and tested on a phone.
+    if (MobileComingSoon.gates(action)) {
+      unawaited(
+        MobileComingSoon.open(
+          context,
+          title: name,
+          icon: MobileMoreActionVisuals.iconOf(action),
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -407,9 +521,7 @@ class _MobileShellPageState extends State<MobileShellPage> {
         ? _activeTab
         : visibleTabs.first;
     final showBell = MobileAccessMap.canViewNotifications(access);
-    final shopName = (_cachedUser?.businessSlug?.trim().isNotEmpty == true)
-        ? _cachedUser!.businessSlug!.trim()
-        : AppBrand.current.shortName;
+    final shopName = _shopName();
 
     return StreamBuilder<SyncStatus>(
       initialData: _syncSource.current,
@@ -476,6 +588,12 @@ class _MobileShellPageState extends State<MobileShellPage> {
                       MobileShellBanners(
                         syncStatus: syncStatus,
                         subscriptionState: subState,
+                        isDemo:
+                            widget.isDemoOverride ??
+                            (sl.isRegistered<AuthGuard>() &&
+                                sl<AuthGuard>().isDemo),
+                        exitingDemo: _exitingDemo,
+                        onExitDemo: () => unawaited(_handleExitDemo()),
                         onOpenSyncCenter: _openSyncCenter,
                         onRenewTap: () => _showSubscriptionSheet(subState),
                       ),

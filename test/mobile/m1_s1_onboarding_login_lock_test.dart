@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frantend/features/auth/domain/entities/demo_type_info.dart';
 import 'package:frantend/core/design/design.dart';
 import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/core/lifecycle/local_data_lifecycle.dart';
@@ -44,6 +45,14 @@ class _MemoryKeyStore implements SecureKeyStore {
 }
 
 class _FakeAuthRepository implements AuthRepository {
+  @override
+  Future<Either<Failure, List<DemoTypeInfo>>> fetchDemoTypes() async =>
+      const Right([]);
+
+  @override
+  Future<Either<Failure, User>> startDemo(String type) async =>
+      const Left(AuthFailure('Demo is not part of this test'));
+
   Failure? nextLoginFailure;
   Failure? nextPinFailure;
   String? lastPhone;

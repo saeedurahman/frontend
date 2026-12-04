@@ -11,7 +11,12 @@ class WindowsImagePickerService implements ImagePickerService {
   @override
   Future<String?> pickImage({ImageSource source = ImageSource.gallery}) async {
     final picker = ImagePicker();
-    final file = await picker.pickImage(source: source);
+    final file = await picker.pickImage(
+      source: source,
+      maxWidth: 1200,
+      maxHeight: 1200,
+      imageQuality: 82,
+    );
     return file?.path;
   }
 }

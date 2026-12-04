@@ -54,7 +54,7 @@ class AppBrand {
     appName: 'Pak Khata',
     shortName: 'Pak Khata',
     supportLabel: 'Pak Khata Support',
-    packageName: 'com.example.pakkhata',
+    packageName: 'com.amanahtech.pakkhata',
     executableName: 'pakkhata',
   );
 

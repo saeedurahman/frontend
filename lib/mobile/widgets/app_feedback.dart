@@ -14,6 +14,9 @@ Future<T?> showAppBottomSheet<T>({
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
+    // A tall sheet (or one pushed up by the keyboard) stops below the status
+    // bar instead of sliding under it.
+    useSafeArea: true,
     backgroundColor: AppDesignColors.surfaceCard,
     barrierColor: AppDesignColors.scrim,
     shape: RoundedRectangleBorder(
@@ -23,7 +26,14 @@ Future<T?> showAppBottomSheet<T>({
       top: false,
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: builder(ctx),
+        // The keyboard is accounted for once, here: a sheet that adds the
+        // inset itself would otherwise be lifted twice (taller than the
+        // screen, with its button pushed out of reach).
+        child: MediaQuery.removeViewInsets(
+          context: ctx,
+          removeBottom: true,
+          child: Builder(builder: builder),
+        ),
       ),
     ),
   );

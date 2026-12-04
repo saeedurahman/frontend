@@ -44,6 +44,14 @@ class _MemoryKeyStore implements SecureKeyStore {
 }
 
 class _FakeAuthLocal implements AuthLocalDataSource {
+  bool isDemo = false;
+
+  @override
+  Future<void> saveIsDemo(bool value) async => isDemo = value;
+
+  @override
+  Future<bool> getIsDemo() async => isDemo;
+
   _FakeAuthLocal(this.user);
   final UserModel user;
   @override
@@ -200,7 +208,7 @@ void main() {
     expect(MobileAccessMap.visibleTabsFor(owner), AppMobileNavTab.values);
     expect(MobileAccessMap.visibleHomeModesFor(owner), MobileHomeMode.values);
     expect(MobileAccessMap.canViewNotifications(owner), isTrue);
-    expect(MobileAccessMap.visibleMoreActionsFor(owner).length, 8);
+    expect(MobileAccessMap.visibleMoreActionsFor(owner).length, 12);
 
     const cashier = UserAccess(
       role: 'cashier',
@@ -223,6 +231,7 @@ void main() {
     expect(
       MobileAccessMap.visibleMoreActionsFor(cashier),
       [
+        MobileMoreAction.products,
         MobileMoreAction.cashRegister,
         MobileMoreAction.syncCenter,
         MobileMoreAction.printerSettings,
@@ -346,7 +355,7 @@ void main() {
       expect(find.text('Saeed Ahmed'), findsOneWidget);
       expect(find.text('Cash Register & Shifts'), findsOneWidget);
       expect(find.text('Staff & Roles'), findsOneWidget);
-      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -600));
       await tester.pump();
       await tester.tap(find.text('Lock screen'));
       expect(lockService.locked.value, isTrue);

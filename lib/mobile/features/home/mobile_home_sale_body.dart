@@ -11,6 +11,7 @@ import 'package:frantend/core/localization/app_localizations.dart';
 import 'package:frantend/core/permissions/permission_keys.dart';
 import 'package:frantend/core/permissions/user_access.dart';
 import 'package:frantend/core/session/access_cubit.dart';
+import 'package:frantend/core/sync/sync_engine.dart';
 import 'package:frantend/core/tax/tax_settings.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/pos/domain/utils/tax_rate_resolver.dart';
@@ -262,6 +263,54 @@ class MobileHomeSaleBody extends StatelessWidget {
     required PosState state,
     required double textScale,
   }) {
+    final hasFilter =
+        state.productSearchQuery.trim().isNotEmpty ||
+        state.selectedCategoryId != null;
+
+    // Nothing to show yet: while the first download is still bringing the
+    // catalog this is "Preparing your shop", never "No products". The grid
+    // re-reads by itself as soon as the products land.
+    if (state.products.isEmpty && !hasFilter) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDesignSpacing.screenHorizontal,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: SyncReadinessBuilder(
+              builder: (context, sync) {
+                if (!sync.catalogReady) {
+                  return AppPreparingShop(
+                    state: sync,
+                    skeleton: const AppProductGridSkeleton(),
+                    onRetry: sl.isRegistered<SyncEngine>()
+                        ? () => sl<SyncEngine>().syncNow(manual: true)
+                        : null,
+                  );
+                }
+                if (state.isLoadingProducts) {
+                  return const AppProductGridSkeleton();
+                }
+                if (state.productsError != null) {
+                  return AppErrorState(
+                    message: AppErrorMapper.map(
+                      ServerFailure(state.productsError!),
+                    ).message,
+                    onRetry: posCubit.retryProducts,
+                  );
+                }
+                return const AppEmptyState(
+                  key: Key('home-no-products'),
+                  illustration: AppIllustrations.emptyCatalog,
+                  message: 'No products in this branch yet.',
+                );
+              },
+            ),
+          ),
+        ),
+      ];
+    }
+
     if (state.isLoadingProducts && state.products.isEmpty) {
       return const [
         SliverPadding(
@@ -291,9 +340,6 @@ class MobileHomeSaleBody extends StatelessWidget {
     }
 
     if (state.products.isEmpty) {
-      final hasFilter =
-          state.productSearchQuery.trim().isNotEmpty ||
-          state.selectedCategoryId != null;
       return [
         SliverPadding(
           padding: const EdgeInsets.symmetric(
@@ -302,18 +348,12 @@ class MobileHomeSaleBody extends StatelessWidget {
           sliver: SliverToBoxAdapter(
             child: AppEmptyState(
               illustration: AppIllustrations.emptyCatalog,
-              message: hasFilter
-                  ? 'No products match this search or category.'
-                  : 'No products in this branch yet.',
-              actionLabel: hasFilter ? 'Clear filters' : 'Refresh',
+              message: 'No products match this search or category.',
+              actionLabel: 'Clear filters',
               onAction: () {
-                if (hasFilter) {
-                  searchController.clear();
-                  posCubit.setSearchQueryImmediate('');
-                  posCubit.selectCategory(null);
-                } else {
-                  unawaited(posCubit.retryProducts());
-                }
+                searchController.clear();
+                posCubit.setSearchQueryImmediate('');
+                posCubit.selectCategory(null);
               },
             ),
           ),

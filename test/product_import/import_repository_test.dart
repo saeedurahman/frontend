@@ -11,6 +11,7 @@ import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/database/app_database.dart';
 import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/offline/local_catalog.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/features/product_import/data/product_import_remote_datasource.dart';
@@ -25,6 +26,8 @@ class _Dio implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 class _Probe extends Fake implements ConnectivityProbe {

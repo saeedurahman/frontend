@@ -25,6 +25,7 @@ mixin PosCubitCatalogMixin on PosCubitBase, PosCubitCartMixin {
         productsError: failure.message,
       )),
       (page) {
+        SyncTimings.mark('home: product list read (${page.items.length} of ${page.total})');
         _safeEmit(state.patch(
           isLoadingProducts: false,
           products: page.items,
@@ -84,6 +85,79 @@ mixin PosCubitCatalogMixin on PosCubitBase, PosCubitCartMixin {
   }
 
   Future<void> retryProducts() => _loadProducts();
+
+  /// Changes of the local data that alter what the product grid shows.
+  static const catalogTopics = {
+    DataTopic.products,
+    DataTopic.categories,
+    DataTopic.units,
+    DataTopic.brands,
+  };
+
+  /// Re-reads the products on screen and the categories after the local
+  /// catalog changed. Quiet: no skeleton, the search, category and loaded
+  /// count are kept. Changes arriving meanwhile fold into one more re-read.
+  Future<void> refreshCatalog() async {
+    if (_catalogRefreshing) {
+      _catalogRefreshAgain = true;
+      return;
+    }
+    _catalogRefreshing = true;
+    try {
+      do {
+        _catalogRefreshAgain = false;
+        await _reloadProductsQuietly();
+        if (isClosed) return;
+        await _loadCategories();
+        if (isClosed) return;
+        // New products need their balances (none were on screen before).
+        await _loadStockBalances();
+      } while (_catalogRefreshAgain && !isClosed);
+    } finally {
+      _catalogRefreshing = false;
+    }
+  }
+
+  Future<void> _reloadProductsQuietly() async {
+    // A load already running reads the new data anyway.
+    if (state.isLoadingProducts && state.products.isNotEmpty) return;
+    final requestId = ++_productsRequestId;
+    final query = _loadedProductsQuery;
+    final categoryId = _loadedProductsCategory;
+    final wanted = state.products.length > PosCubitBase.productPageSize
+        ? state.products.length
+        : PosCubitBase.productPageSize;
+    final result = await _getProducts(
+      isActive: true,
+      search: query.isEmpty ? null : query,
+      categoryId: categoryId,
+      limit: wanted,
+    );
+    if (isClosed || requestId != _productsRequestId) return;
+    result.fold(
+      // The rows on screen stay when a quiet re-read fails.
+      (_) {
+        if (state.isLoadingProducts) {
+          _safeEmit(state.patch(isLoadingProducts: false));
+        }
+      },
+      (page) {
+        SyncTimings.mark(
+          'home: product list re-read after a change '
+          '(${page.items.length} of ${page.total})',
+        );
+        _safeEmit(state.patch(
+          isLoadingProducts: false,
+          productsError: null,
+          products: page.items,
+          productsTotal: page.total,
+          hasMoreProducts: page.items.length < page.total,
+        ));
+        unawaited(_prefetchPrices(page.items));
+        _warmModifiers?.call(page.items.map((p) => p.id));
+      },
+    );
+  }
 
   /// Products without a branch balance row have no stock.
   void _fillMissingStock(List<ProductListItemModel> items) {

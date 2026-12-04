@@ -72,11 +72,33 @@ enum AppIcons {
   crown('crown'),
   settings('settings'),
   help('help'),
-  whatsapp('whatsapp');
+  whatsapp('whatsapp'),
+
+  // Demo Business Types
+  demoPharmacy('demo_pharmacy'),
+  demoMart('demo_mart'),
+  demoBakery('demo_bakery'),
+  demoRestaurant('demo_restaurant'),
+  demoRetail('demo_retail'),
+  demoHardware('demo_hardware'),
+  demoWholesale('demo_wholesale'),
+  demoStore('demo_store');
 
   const AppIcons(this.fileName);
 
   final String fileName;
+
+  /// Resolves a backend `icon_key` to a matching custom SVG icon.
+  static AppIcons forDemoKey(String key) => switch (key.trim().toLowerCase()) {
+        'pharmacy' => demoPharmacy,
+        'mart' => demoMart,
+        'bakery' => demoBakery,
+        'restaurant' => demoRestaurant,
+        'retail' => demoRetail,
+        'hardware' => demoHardware,
+        'wholesale' => demoWholesale,
+        _ => demoStore,
+      };
 
   String get assetPath => 'assets/icons/$fileName.svg';
 }
@@ -89,7 +111,8 @@ enum AppIllustrations {
   onboardingKhata('hero_onboarding_khata'),
   onboardingBranch('hero_onboarding_branch'),
   subscriptionEnded('hero_subscription_ended'),
-  noAccess('hero_no_access');
+  noAccess('hero_no_access'),
+  comingSoon('hero_coming_soon');
 
   const AppIllustrations(this.fileName);
 

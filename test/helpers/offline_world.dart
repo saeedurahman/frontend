@@ -9,6 +9,7 @@ import 'package:frantend/core/database/daos/held_orders_dao.dart';
 import 'package:frantend/core/database/daos/master_data_cache_dao.dart';
 import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 import 'package:frantend/core/network/interceptors/retry_interceptor.dart';
 import 'package:frantend/core/offline/product_modifier_cache.dart';
 import 'package:frantend/core/offline/receipt_branding_source.dart';
@@ -112,6 +113,8 @@ class FakeDioClient implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 /// Fails the test when [text] is transport-library output.

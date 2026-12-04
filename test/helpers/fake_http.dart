@@ -7,6 +7,14 @@ import 'package:frantend/core/storage/secure_storage.dart';
 
 /// In-memory [SecureStorage] (no platform channel).
 class FakeSecureStorage implements SecureStorage {
+  bool isDemo = false;
+
+  @override
+  Future<void> saveIsDemo(bool value) async => isDemo = value;
+
+  @override
+  Future<bool> getIsDemo() async => isDemo;
+
   @override
   Future<void> clearPinDeviceCache() async => _pinCache = null;
 
@@ -75,6 +83,16 @@ class FakeSecureStorage implements SecureStorage {
 
   @override
   Future<String?> getPinDeviceCache() async => _pinCache;
+
+  final Map<String, String> _businessNames = {};
+
+  @override
+  Future<String?> getBusinessName(String businessId) async =>
+      _businessNames[businessId];
+
+  @override
+  Future<void> saveBusinessName(String businessId, String name) async =>
+      _businessNames[businessId] = name;
 
   @override
   Future<void> savePinDeviceCache(String json) async => _pinCache = json;

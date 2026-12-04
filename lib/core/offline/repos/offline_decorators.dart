@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/core/error/user_error_message.dart';
 import 'package:frantend/core/offline/local_catalog.dart';
+import 'package:frantend/core/offline/local_first_reads.dart';
 import 'package:frantend/core/offline/local_history.dart';
 import 'package:frantend/core/offline/offline_writer.dart';
 import 'package:frantend/core/offline/pending_records.dart';
@@ -102,7 +103,7 @@ class OfflineCustomersRepository extends CustomersRepositoryImpl
     // Read before asking the server: a customer sent in between is then in
     // the server's answer, so it is never missing from both.
     final mine = await _catalog.unsyncedCustomers(search: search);
-    if (_reachable) {
+    if (_reachable && !LocalFirstReads.enabled) {
       final remote = await super.getCustomers(search: search);
       if (remote.isRight() || !_isNetwork(remote)) {
         return remote.map((list) => _withMine(list, mine));
@@ -134,6 +135,7 @@ class OfflineCustomersRepository extends CustomersRepositoryImpl
     // Not on the server yet: only the device knows this customer.
     final localOnly =
         local != null && (await _catalog.unsyncedCustomerIds()).contains(id);
+    if (LocalFirstReads.enabled && local != null) return Right(local);
     if (_reachable && !localOnly) {
       final remote = await super.getCustomer(id);
       if (remote.isRight() || !_isNetwork(remote) || local == null) {
@@ -153,7 +155,7 @@ class OfflineCustomersRepository extends CustomersRepositoryImpl
     final known = await _catalog.customer(customerId) != null;
     final localOnly =
         known && (await _catalog.unsyncedCustomerIds()).contains(customerId);
-    if (_reachable && !localOnly) {
+    if (_reachable && !localOnly && !(LocalFirstReads.enabled && known)) {
       // What the server cannot know about yet (read first, as above).
       final waiting = _sum(
           await _catalog.pendingLedger(customerId, branchId: branchId));
@@ -163,9 +165,24 @@ class OfflineCustomersRepository extends CustomersRepositoryImpl
       }
     }
     if (!known) return const Left(NetworkFailure(UserErrorMessage.offline));
+    final balance = await _catalog.customerBalance(customerId);
+    final owed = balance < Decimal.zero ? -balance : Decimal.zero;
+    final rawLimit = Decimal.tryParse(
+      '${(await _catalog.customer(customerId))?.creditLimit ?? ''}',
+    );
+    // Same rule as the server: a limit of 0 is "no limit"; the room left is
+    // limit + balance (an advance adds to it).
+    final limit =
+        rawLimit == null || rawLimit <= Decimal.zero ? null : rawLimit;
+    final left = limit == null ? null : limit + balance;
     return Right(CustomerBalanceModel(
       customerId: customerId,
-      balance: DecimalUtils.format(await _catalog.customerBalance(customerId)),
+      balance: DecimalUtils.format(balance),
+      balanceOwed: DecimalUtils.format(owed),
+      creditLimit: rawLimit == null ? null : DecimalUtils.format(rawLimit),
+      creditAvailable: left == null
+          ? null
+          : DecimalUtils.format(left < Decimal.zero ? Decimal.zero : left),
     ));
   }
 
@@ -879,6 +896,11 @@ class OfflineSalesRepository extends SalesRepositoryImpl {
           ),
         );
     if (_isReachable?.call() == false) return local();
+    // Mobile: the pulled history answers whatever it fully covers.
+    if (LocalFirstReads.enabled &&
+        LocalFirstReads.coversSalesFrom(dateFrom)) {
+      return local();
+    }
     final remote = await super.getSales(
       branchId: branchId,
       customerId: customerId,
@@ -1072,7 +1094,7 @@ class OfflineProductsRepository extends ProductsRepositoryImpl {
             limit: limit,
           ),
         );
-    if (_offline) return local();
+    if (_offline || LocalFirstReads.enabled) return local();
     final remote = await super.getProducts(
       categoryId: categoryId,
       brandId: brandId,
@@ -1095,6 +1117,10 @@ class OfflineProductsRepository extends ProductsRepositoryImpl {
     }
 
     if (_offline) return local(const NetworkFailure());
+    if (LocalFirstReads.enabled) {
+      final p = await _catalog.product(id);
+      if (p != null) return Right(p);
+    }
     final remote = await super.getProductById(id);
     return remote.fold((f) => _network(f) ? local(f) : Left(f), (_) => remote);
   }
@@ -1103,7 +1129,7 @@ class OfflineProductsRepository extends ProductsRepositoryImpl {
   Future<Either<Failure, List<CategoryModel>>> getCategories({String? parentId}) async {
     Future<Either<Failure, List<CategoryModel>>> local() async =>
         Right(await _catalog.categories(parentId: parentId));
-    if (_offline) return local();
+    if (_offline || LocalFirstReads.enabled) return local();
     final remote = await super.getCategories(parentId: parentId);
     return remote.fold((f) => _network(f) ? local() : Left(f), (_) => remote);
   }

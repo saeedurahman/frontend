@@ -22,6 +22,7 @@ import 'package:frantend/mobile/features/access/mobile_subscription_expired_page
 import 'package:frantend/mobile/features/auth/mobile_login_page.dart';
 import 'package:frantend/mobile/features/lock/mobile_idle_lock_host.dart';
 import 'package:frantend/mobile/features/onboarding/mobile_onboarding_page.dart';
+import 'package:frantend/mobile/features/products/mobile_products_bench_page.dart';
 import 'package:frantend/mobile/features/sales/mobile_sales_bench_page.dart';
 import 'package:frantend/mobile/gallery/m0_gallery_screen.dart';
 import 'package:frantend/mobile/gallery/m0_home_preview_screen.dart';
@@ -134,6 +135,9 @@ class _PakMobileFlowRootState extends State<_PakMobileFlowRoot> {
   Widget build(BuildContext context) {
     if (!kReleaseMode && const bool.fromEnvironment('SALES_BENCH')) {
       return const MobileSalesBenchPage();
+    }
+    if (!kReleaseMode && const bool.fromEnvironment('PRODUCTS_BENCH')) {
+      return const MobileProductsBenchPage();
     }
     return AnimatedBuilder(
       animation: _authGuard,

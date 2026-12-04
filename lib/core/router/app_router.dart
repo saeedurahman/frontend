@@ -93,6 +93,7 @@ import 'package:frantend/features/users/presentation/pages/user_form_page.dart';
 import 'package:frantend/features/users/presentation/pages/users_list_page.dart';
 import 'package:frantend/shared/widgets/layout/kitchen_shell.dart';
 import 'package:frantend/shared/widgets/layout/app_shell.dart';
+import 'package:frantend/features/auth/presentation/pages/demo_types_page.dart';
 import 'package:go_router/go_router.dart';
 
 class AppRouter {
@@ -125,6 +126,10 @@ class AppRouter {
       GoRoute(
         path: RouteNames.pinLogin,
         builder: (_, __) => const PinLoginPage(),
+      ),
+      GoRoute(
+        path: RouteNames.demo,
+        builder: (_, __) => const DemoTypesPage(),
       ),
       GoRoute(
         path: RouteNames.subscriptionExpired,

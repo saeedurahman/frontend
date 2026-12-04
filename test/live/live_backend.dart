@@ -10,6 +10,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:frantend/core/network/dio_client.dart';
+import 'package:frantend/core/network/shared_reads.dart';
 
 String? liveApiBase() {
   final v = Platform.environment['LIVE_API_BASE'];
@@ -26,6 +27,8 @@ class LiveDio implements DioClient {
   final Dio _dio;
   @override
   Dio get dio => _dio;
+  @override
+  SharedReads get sharedReads => SharedReads.direct(dio);
 }
 
 /// A throw-away business registered through the public API.

@@ -483,7 +483,10 @@ class FakeKhataRepository extends Fake implements KhataRepository {
       );
 
   @override
-  Future<Answer<KhataData<KhataOverview>>> overview({String? branchId}) async {
+  Future<Answer<KhataData<KhataOverview>>> overview({
+    String? branchId,
+    bool deviceOnly = false,
+  }) async {
     overviewCalls.add(branchId);
     final failure = overviewFailure;
     return failure != null ? Left(failure) : Right(_data(figures));
@@ -494,6 +497,7 @@ class FakeKhataRepository extends Fake implements KhataRepository {
     HubQuery q, {
     int skip = 0,
     int limit = 50,
+    bool deviceOnly = false,
   }) async {
     hubCalls.add((query: q, skip: skip, limit: limit));
     final failure = hubFailure;

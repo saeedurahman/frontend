@@ -8,7 +8,7 @@ class SyncConfig {
     this.maxOps = const int.fromEnvironment('SYNC_MAX_OPS', defaultValue: 200),
     this.maxAttempts =
         const int.fromEnvironment('SYNC_MAX_ATTEMPTS', defaultValue: 10),
-    this.pageLimit = 500,
+    this.pageLimit = 1000,
     this.busyInterval = const Duration(seconds: 30),
     this.idleInterval = const Duration(minutes: 5),
     this.minBackoff = const Duration(seconds: 5),
@@ -22,7 +22,9 @@ class SyncConfig {
   /// Retryable failures before an op needs the user ("failed").
   final int maxAttempts;
 
-  /// `limit` for pull / snapshot pages.
+  /// `limit` for pull / snapshot pages: the server's maximum (`MAX_LIMIT`
+  /// = 1000). Responses are gzipped by the host (about 8x smaller), so a big
+  /// page costs little to download and saves a round trip per page.
   final int pageLimit;
 
   /// Cycle period while ops are waiting / otherwise.
@@ -87,6 +89,7 @@ abstract final class SyncErrorText {
     'online_only_operation':
         'This can only be done online. Discard this item, connect to the '
         'internet and do it there.',
+    'demo_read_only': 'This is a demo, this action is disabled',
     'internal_error': 'The server had a problem. It will be tried again.',
   };
 

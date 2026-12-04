@@ -131,7 +131,7 @@ class PushService {
     final text = SyncErrorText.explain(error.code, error.message);
     final attempts = op.attempts + 1; // markSending counted this attempt
 
-    if (error.retryable) {
+    if (error.retryable && error.code != 'demo_read_only') {
       final isSubscription = error.code.startsWith('subscription_');
       if (!isSubscription && attempts >= _config.maxAttempts) {
         await _store.markFailed(

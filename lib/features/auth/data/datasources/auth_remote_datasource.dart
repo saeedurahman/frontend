@@ -5,6 +5,7 @@ import 'package:frantend/core/error/exceptions.dart';
 import 'package:frantend/core/utils/json_num.dart';
 import 'package:frantend/features/auth/data/models/token_model.dart';
 import 'package:frantend/features/auth/data/models/user_model.dart';
+import 'package:frantend/features/auth/domain/entities/demo_type_info.dart';
 import 'package:injectable/injectable.dart';
 
 abstract class AuthRemoteDataSource {
@@ -21,6 +22,10 @@ abstract class AuthRemoteDataSource {
   });
 
   Future<TokenModel> registerBusiness(Map<String, dynamic> data);
+
+  Future<List<DemoTypeInfo>> fetchDemoTypes();
+
+  Future<TokenModel> startDemo(String type);
 
   Future<UserModel> getCurrentUser();
 
@@ -96,6 +101,32 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       // The repository maps 409/422/429/network to typed failures.
       rethrow;
     }
+  }
+
+  @override
+  Future<List<DemoTypeInfo>> fetchDemoTypes() async {
+    final response = await _dio.get<List<dynamic>>(ApiConstants.demoTypes);
+    final raw = response.data;
+    if (raw == null) {
+      throw const ResponseParseException(
+        ApiConstants.demoTypes,
+        'Expected a JSON list from demo types endpoint',
+      );
+    }
+    return [
+      for (final item in raw)
+        if (item is Map) DemoTypeInfo.fromJson(Map<String, dynamic>.from(item)),
+    ];
+  }
+
+  @override
+  Future<TokenModel> startDemo(String type) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiConstants.demoLogin,
+      data: {'type': type},
+      options: Options(),
+    );
+    return _token(ApiConstants.demoLogin, response.data);
   }
 
   @override

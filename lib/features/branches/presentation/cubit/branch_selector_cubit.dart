@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/permissions/permission_keys.dart';
@@ -11,7 +13,7 @@ import 'package:injectable/injectable.dart';
 @lazySingleton
 class BranchSelectorCubit extends Cubit<BranchSelectorState> {
   BranchSelectorCubit(this._useCases, this._authLocal)
-      : super(const BranchSelectorState());
+    : super(const BranchSelectorState());
 
   final BranchesUseCases _useCases;
   final AuthLocalDataSource _authLocal;
@@ -19,6 +21,12 @@ class BranchSelectorCubit extends Cubit<BranchSelectorState> {
   /// Live permissions + branch restriction (set by `SessionServices`). Falls
   /// back to the cached user when unset.
   ({UserAccess access, List<String> branchIds}) Function()? scopeProvider;
+
+  /// The branches already on this device (they arrive with the first
+  /// download). When set and not empty, the selector starts from them at once
+  /// and checks with the server afterwards, so opening the app never waits
+  /// for `GET /branches`.
+  Future<List<BranchModel>> Function()? localBranches;
 
   /// Users who may see more than their own branch: a branch restriction that
   /// names several, or the owner / anyone with branch + reporting rights.
@@ -48,7 +56,8 @@ class BranchSelectorCubit extends Cubit<BranchSelectorState> {
     }
 
     final scope = scopeProvider?.call();
-    final access = scope?.access ??
+    final access =
+        scope?.access ??
         UserAccess(
           role: user.role,
           roles: user.roles,
@@ -60,6 +69,13 @@ class BranchSelectorCubit extends Cubit<BranchSelectorState> {
       await _initFixedBranch(
         branchIds.length == 1 ? branchIds.first : user.branchId,
       );
+      return;
+    }
+
+    final local = await _readLocalBranches();
+    if (local.isNotEmpty) {
+      _emitFromBranchList(allowedBranches(local, branchIds), user.branchId);
+      unawaited(_refreshFromServer(branchIds, user.branchId));
       return;
     }
 
@@ -78,12 +94,69 @@ class BranchSelectorCubit extends Cubit<BranchSelectorState> {
     );
   }
 
+  /// A branch row as the sync feed sends it (no `business_id`, the head
+  /// office flag under its column name). Null when it is not usable.
+  static BranchModel? fromSyncedRow(Map<String, dynamic> row) {
+    final id = row['id']?.toString();
+    final name = row['name']?.toString().trim();
+    if (id == null || id.isEmpty || name == null || name.isEmpty) return null;
+    return BranchModel(
+      id: id,
+      businessId: row['business_id']?.toString() ?? '',
+      name: name,
+      address: row['address_line1']?.toString() ?? row['address']?.toString(),
+      phone: row['phone']?.toString(),
+      isDefault: row['is_default'] == true || row['is_head_office'] == true,
+      isActive: row['is_active'] != false,
+    );
+  }
+
+  Future<List<BranchModel>> _readLocalBranches() async {
+    final read = localBranches;
+    if (read == null) return const [];
+    try {
+      return [
+        for (final b in await read())
+          if (b.isActive) b,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The server's list replaces the device's; the branch already chosen is
+  /// kept while it is still in the list.
+  Future<void> _refreshFromServer(
+    List<String> branchIds,
+    String? userBranchId,
+  ) async {
+    final result = await _useCases.getBranches();
+    if (isClosed) return;
+    result.fold((_) {}, (all) {
+      final branches = allowedBranches(all, branchIds);
+      if (branches.isEmpty) return;
+      final current = state.selectedBranchId;
+      final keep = current != null && branches.any((b) => b.id == current);
+      emit(
+        BranchSelectorState(
+          availableBranches: branches,
+          selectedBranchId: keep
+              ? current
+              : _resolveSelectedBranchId(branches, userBranchId),
+          canSwitch: branches.length > 1,
+          isInitialized: true,
+        ),
+      );
+    });
+  }
+
   /// A request for [branchId] came back 403: that branch is not for this
   /// user. Drop it, fall back to an allowed one and tell the user once.
   void handleForbiddenBranch(String? branchId) {
     if (branchId == null || branchId != state.selectedBranchId) return;
-    final remaining =
-        state.availableBranches.where((b) => b.id != branchId).toList();
+    final remaining = state.availableBranches
+        .where((b) => b.id != branchId)
+        .toList();
     emit(
       BranchSelectorState(
         availableBranches: remaining,
@@ -105,10 +178,7 @@ class BranchSelectorCubit extends Cubit<BranchSelectorState> {
     final result = await _useCases.getBranchById(branchId);
     result.fold(
       (_) => emit(
-        BranchSelectorState(
-          selectedBranchId: branchId,
-          isInitialized: true,
-        ),
+        BranchSelectorState(selectedBranchId: branchId, isInitialized: true),
       ),
       (branch) => emit(
         BranchSelectorState(

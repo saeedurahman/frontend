@@ -1,5 +1,6 @@
 import 'dart:io' show SocketException;
 
+import 'package:frantend/core/offline/local_first_reads.dart';
 import 'package:dartz/dartz.dart';
 import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
@@ -232,7 +233,11 @@ class OfflineSuppliersRepository extends SuppliersRepositoryImpl {
     String supplierId, {
     String? branchId,
   }) async {
-    if (_reachable && !await _book.isNewHere(supplierId)) {
+    // Mobile: the pulled balance (with what this device paid on top).
+    final localFirst = LocalFirstReads.enabled &&
+        branchId == null &&
+        await _book.balance(supplierId) != null;
+    if (_reachable && !localFirst && !await _book.isNewHere(supplierId)) {
       // Read before asking the server: a payment sent in between is then in
       // its answer.
       final unsent = await _book.pendingPaid(

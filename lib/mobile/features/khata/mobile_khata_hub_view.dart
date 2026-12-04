@@ -1,4 +1,6 @@
 import 'package:decimal/decimal.dart';
+import 'package:frantend/core/sync/sync_engine.dart';
+import 'package:frantend/core/di/injection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/design/design.dart';
@@ -171,7 +173,8 @@ class _MobileKhataHubViewState extends State<MobileKhataHubView> {
     }
 
     final access = widget.userAccess;
-    final canPay = access == null ||
+    final canPay =
+        access == null ||
         access.can(Perm.suppliersPaymentsCreate) ||
         access.can(Perm.suppliersLedgerPayment);
     if (!canPay) {
@@ -426,16 +429,29 @@ class _MobileKhataHubViewState extends State<MobileKhataHubView> {
             horizontal: AppDesignSpacing.screenHorizontal,
           ),
           sliver: SliverToBoxAdapter(
-            child: AppEmptyState(
-              illustration: AppIllustrations.emptyLedger,
-              message: emptyMsg,
-              actionLabel: hasFilters ? HubText.clearFilters : null,
-              onAction: hasFilters
-                  ? () {
-                      _searchCtrl.clear();
-                      widget.cubit.clearFilters();
-                    }
-                  : null,
+            child: SyncReadinessBuilder(
+              builder: (context, sync) => !sync.hasData && !hasFilters
+                  ? AppPreparingShop(
+                      state: sync,
+                      title: 'Preparing your khata…',
+                      message:
+                          'Balances and recent entries are downloading. '
+                          'This happens once.',
+                      onRetry: sl.isRegistered<SyncEngine>()
+                          ? () => sl<SyncEngine>().syncNow(manual: true)
+                          : null,
+                    )
+                  : AppEmptyState(
+                      illustration: AppIllustrations.emptyLedger,
+                      message: emptyMsg,
+                      actionLabel: hasFilters ? HubText.clearFilters : null,
+                      onAction: hasFilters
+                          ? () {
+                              _searchCtrl.clear();
+                              widget.cubit.clearFilters();
+                            }
+                          : null,
+                    ),
             ),
           ),
         ),
@@ -523,10 +539,7 @@ class _HeaderRow extends StatelessWidget {
             tone: AppStatusTone.warning,
           )
         else if (state.supplierAllBranches && !state.tab.isCustomer)
-          const AppStatusPill(
-            label: 'All branches',
-            tone: AppStatusTone.info,
-          ),
+          const AppStatusPill(label: 'All branches', tone: AppStatusTone.info),
         const SizedBox(width: AppDesignSpacing.xs),
         AppIconCircleButton(
           icon: AppIcons.settings,
@@ -634,9 +647,7 @@ class _SummarySideCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
             child: Text(
-              side.known
-                  ? formatPKR(side.total, hideZeroDecimals: true)
-                  : '—',
+              side.known ? formatPKR(side.total, hideZeroDecimals: true) : '—',
               style: AppDesignTypography.headlineSm
                   .copyWith(color: accent)
                   .tnum,
@@ -887,11 +898,10 @@ class _HubSkeletonSliver extends StatelessWidget {
       ),
       sliver: SliverList.separated(
         itemCount: 4,
-        separatorBuilder: (_, __) => const SizedBox(height: AppDesignSpacing.sm),
-        itemBuilder: (_, __) => const AppSkeletonBox(
-          width: double.infinity,
-          height: 118,
-        ),
+        separatorBuilder: (_, __) =>
+            const SizedBox(height: AppDesignSpacing.sm),
+        itemBuilder: (_, __) =>
+            const AppSkeletonBox(width: double.infinity, height: 118),
       ),
     );
   }

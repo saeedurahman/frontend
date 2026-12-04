@@ -6,6 +6,7 @@ import 'package:frantend/core/localization/app_localizations.dart';
 import 'package:frantend/core/permissions/user_access.dart';
 import 'package:frantend/core/sync/sync_status.dart';
 import 'package:frantend/mobile/shell/mobile_access_map.dart';
+import 'package:frantend/mobile/shell/mobile_coming_soon.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 
 /// Permission-gated More screen matching `more_menu_390x844.png`.
@@ -41,8 +42,11 @@ class MobileMorePage extends StatelessWidget {
   final VoidCallback? onOpenDebugGallery;
 
   String _initials(String name) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return '?';
     if (parts.length == 1) {
       return parts.first
@@ -107,7 +111,10 @@ class MobileMorePage extends StatelessWidget {
                   ],
                 ),
               ),
-              const AppStatusPill(label: 'Active', tone: AppStatusTone.positive),
+              const AppStatusPill(
+                label: 'Active',
+                tone: AppStatusTone.positive,
+              ),
             ],
           ),
         ),
@@ -157,8 +164,9 @@ class MobileMorePage extends StatelessWidget {
             ),
             child: Text(
               signOutError!,
-              style: AppDesignTypography.bodySm
-                  .copyWith(color: AppDesignColors.udhaar),
+              style: AppDesignTypography.bodySm.copyWith(
+                color: AppDesignColors.udhaar,
+              ),
             ),
           ),
         ],
@@ -207,66 +215,99 @@ class _MoreMenuItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, title, subtitle, badge, tone) = switch (action) {
+    final (_, title, subtitle, liveBadge, liveTone) = switch (action) {
+      MobileMoreAction.products => (
+        AppIcons.allProducts,
+        'Products & Catalog',
+        'Prices, barcodes & stock rules',
+        null,
+        AppStatusTone.info,
+      ),
+      MobileMoreAction.inventory => (
+        AppIcons.catBox,
+        'Inventory & Stock',
+        'Stock levels, low stock & expiry',
+        null,
+        AppStatusTone.info,
+      ),
+      MobileMoreAction.purchases => (
+        AppIcons.posPurchase,
+        'Purchase Orders',
+        'Order stock & receive goods',
+        null,
+        AppStatusTone.info,
+      ),
+      MobileMoreAction.suppliers => (
+        AppIcons.posCustomers,
+        'Suppliers',
+        'Directory, balances & details',
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.cashRegister => (
-          AppIcons.payCash,
-          l10n?.moreCashRegister ?? 'Cash Register & Shifts',
-          branchSummary,
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.payCash,
+        l10n?.moreCashRegister ?? 'Cash Register & Shifts',
+        branchSummary,
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.expenses => (
-          AppIcons.khataPay,
-          l10n?.moreExpenses ?? 'Expenses',
-          'Daily shop spending',
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.khataPay,
+        l10n?.moreExpenses ?? 'Expenses',
+        'Daily shop spending',
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.reports => (
-          AppIcons.navDashboard,
-          l10n?.moreReportsExports ?? 'Reports & Exports',
-          'Daily totals, profit & export',
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.navDashboard,
+        l10n?.moreReportsExports ?? 'Reports & Exports',
+        'Daily totals, profit & export',
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.staff => (
-          AppIcons.posCustomers,
-          l10n?.moreStaffRoles ?? 'Staff & Roles',
-          'Cashiers, managers & access',
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.posCustomers,
+        l10n?.moreStaffRoles ?? 'Staff & Roles',
+        'Cashiers, managers & access',
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.subscription => (
-          AppIcons.crown,
-          l10n?.moreSubscriptionPlan ?? 'Subscription & Plan',
-          subscriptionSummary,
-          null,
-          AppStatusTone.positive,
-        ),
+        AppIcons.crown,
+        l10n?.moreSubscriptionPlan ?? 'Subscription & Plan',
+        subscriptionSummary,
+        null,
+        AppStatusTone.positive,
+      ),
       MobileMoreAction.syncCenter => (
-          AppIcons.sync,
-          l10n?.moreSyncCenter ?? 'Sync Center',
-          syncStatus.kind == SyncStatusKind.online ? 'All caught up' : null,
-          syncStatus.failed > 0
-              ? '${syncStatus.failed} issue'
-              : (syncStatus.pending > 0 ? '${syncStatus.pending} waiting' : null),
-          syncStatus.failed > 0 ? AppStatusTone.danger : AppStatusTone.warning,
-        ),
+        AppIcons.sync,
+        l10n?.moreSyncCenter ?? 'Sync Center',
+        syncStatus.kind == SyncStatusKind.online ? 'All caught up' : null,
+        syncStatus.failed > 0
+            ? '${syncStatus.failed} issue'
+            : (syncStatus.pending > 0 ? '${syncStatus.pending} waiting' : null),
+        syncStatus.failed > 0 ? AppStatusTone.danger : AppStatusTone.warning,
+      ),
       MobileMoreAction.printerSettings => (
-          AppIcons.printer,
-          l10n?.morePrinterSettings ?? 'Printer & Settings',
-          'Thermal & tax rules',
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.printer,
+        l10n?.morePrinterSettings ?? 'Printer & Settings',
+        'Thermal & tax rules',
+        null,
+        AppStatusTone.info,
+      ),
       MobileMoreAction.helpSupport => (
-          AppIcons.help,
-          l10n?.moreHelpSupport ?? 'Help & Support',
-          'Offline help & contact',
-          null,
-          AppStatusTone.info,
-        ),
+        AppIcons.help,
+        l10n?.moreHelpSupport ?? 'Help & Support',
+        'Offline help & contact',
+        null,
+        AppStatusTone.info,
+      ),
     };
+    // Not on this phone yet: the row says so before it is opened.
+    final icon = MobileMoreActionVisuals.iconOf(action);
+    final soon = MobileComingSoon.gates(action);
+    final badge = soon ? 'Soon' : liveBadge;
+    final tone = soon ? AppStatusTone.neutral : liveTone;
 
     return InkWell(
       onTap: () {
@@ -308,7 +349,11 @@ class _MoreMenuItemTile extends StatelessWidget {
               ),
               if (badge != null) ...[
                 const SizedBox(width: 8),
-                AppStatusPill(label: badge, tone: tone),
+                AppStatusPill(
+                  key: soon ? Key('more-soon-${action.name}') : null,
+                  label: badge,
+                  tone: tone,
+                ),
               ],
               const SizedBox(width: 6),
               const AppIcon(
@@ -388,4 +433,22 @@ class _TintedSignOutButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The icon each More section uses (the row and its Coming soon screen).
+abstract final class MobileMoreActionVisuals {
+  static AppIcons iconOf(MobileMoreAction action) => switch (action) {
+    MobileMoreAction.products => AppIcons.allProducts,
+    MobileMoreAction.inventory => AppIcons.catBox,
+    MobileMoreAction.purchases => AppIcons.posPurchase,
+    MobileMoreAction.suppliers => AppIcons.posCustomers,
+    MobileMoreAction.cashRegister => AppIcons.payCash,
+    MobileMoreAction.expenses => AppIcons.khataPay,
+    MobileMoreAction.reports => AppIcons.navDashboard,
+    MobileMoreAction.staff => AppIcons.posCustomers,
+    MobileMoreAction.subscription => AppIcons.crown,
+    MobileMoreAction.syncCenter => AppIcons.sync,
+    MobileMoreAction.printerSettings => AppIcons.printer,
+    MobileMoreAction.helpSupport => AppIcons.help,
+  };
 }

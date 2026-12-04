@@ -243,6 +243,9 @@ void registerFoundationServices(GetIt sl) {
       store: sl<SyncStore>(),
       lease: sl<LeaseService>(),
       userId: userId,
+      sharedReads: sl.isRegistered<DioClient>()
+          ? sl<DioClient>().sharedReads
+          : null,
     ),
   );
   once<PendingWorkGuard>(
