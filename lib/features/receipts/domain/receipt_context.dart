@@ -11,6 +11,7 @@ class ReceiptContext {
     this.cashierName,
     this.branchName,
     this.registerName,
+    this.customerName,
     this.customerPhone,
     this.products = const {},
     this.previousBalance,
@@ -35,6 +36,9 @@ class ReceiptContext {
   final String? cashierName;
   final String? branchName;
   final String? registerName;
+  /// The customer's name from the device's copy, for a sale whose own record
+  /// carries only the customer id (the server's sale detail).
+  final String? customerName;
   final String? customerPhone;
 
   /// Per product id: what the receipt may print besides the sale line.
@@ -58,6 +62,7 @@ class ReceiptContext {
     String? cashierName,
     String? branchName,
     String? registerName,
+    String? customerName,
     String? customerPhone,
     Map<String, ReceiptProductInfo>? products,
     String? previousBalance,
@@ -73,6 +78,7 @@ class ReceiptContext {
         cashierName: cashierName ?? this.cashierName,
         branchName: branchName ?? this.branchName,
         registerName: registerName ?? this.registerName,
+        customerName: customerName ?? this.customerName,
         customerPhone: customerPhone ?? this.customerPhone,
         products: products ?? this.products,
         previousBalance: previousBalance ?? this.previousBalance,

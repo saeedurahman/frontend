@@ -82,23 +82,30 @@ class OnlineExtras {
   static const businessProfileKey = 'business_profile_cache';
 
   Future<void> _activeShift() async {
+    await adoptActiveShift();
+  }
+
+  /// The user's open shift: the one the device knows (opened here or pulled),
+  /// else the one the server reports now (`GET /shifts/my-active`), copied in
+  /// as synced so sales can go on in it. Null when the user has none.
+  /// Throws when the server cannot be asked.
+  Future<Map<String, Object?>?> adoptActiveShift() async {
     final user = await _userId();
-    if (user == null) return;
-    if (await _store.openShiftFor(user) != null) return;
+    if (user == null) return null;
+    final known = await _store.openShiftFor(user);
+    if (known != null) return known;
     final response = await _dio.get<dynamic>(ApiConstants.shiftsMyActive, options: _opts);
     final data = response.data;
-    if (data is! Map || data['id'] == null) return;
-    await _store.upsertShift({
+    if (data is! Map || data['id'] == null) return null;
+    return _store.adoptServerShift({
       'id': '${data['id']}',
       'register_id': '${data['cash_register_id']}',
       'register_name': (data['register'] is Map) ? (data['register'] as Map)['name'] : null,
       'branch_id': data['branch_id']?.toString(),
       'user_id': user,
-      'status': 'open',
       'opening_float': '${data['opening_float'] ?? '0'}',
       'notes': data['notes']?.toString(),
       'opened_at': '${data['opened_at'] ?? _store.now().toUtc().toIso8601String()}',
-      'sync_state': 'synced',
     });
   }
 

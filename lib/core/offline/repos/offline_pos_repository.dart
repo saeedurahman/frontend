@@ -7,6 +7,7 @@ import 'package:frantend/core/error/user_error_message.dart';
 import 'package:frantend/core/offline/local_catalog.dart';
 import 'package:frantend/core/offline/offline_writer.dart';
 import 'package:frantend/core/offline/repos/local_sale_mapper.dart';
+import 'package:frantend/core/offline/shift_adoption.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/cash_register/data/models/cash_register_model.dart';
@@ -33,12 +34,14 @@ class OfflinePosRepository implements PosRepository {
     required PosRemoteDataSource remote,
     required ErrorHandler errorHandler,
     required Future<String?> Function() userId,
+    ServerActiveShift? serverActiveShift,
   })  : _catalog = catalog,
         _writer = writer,
         _store = store,
         _remote = remote,
         _errors = errorHandler,
-        _userId = userId;
+        _userId = userId,
+        _serverActiveShift = serverActiveShift;
 
   final LocalCatalog _catalog;
   final OfflineWriter _writer;
@@ -46,6 +49,7 @@ class OfflinePosRepository implements PosRepository {
   final PosRemoteDataSource _remote;
   final ErrorHandler _errors;
   final Future<String?> Function() _userId;
+  final ServerActiveShift? _serverActiveShift;
 
   @override
   Future<Either<Failure, SaleResponseModel>> createSale(
@@ -122,9 +126,10 @@ class OfflinePosRepository implements PosRepository {
   ) async {
     final user = await _userId();
     if (user == null) return const Left(AuthFailure('Not signed in'));
-    if (await _store.openShiftFor(user) != null) {
-      return const Left(ConflictFailure('You already have an open shift'));
-    }
+    // Already open (here, on another device, or seeded): the sale carries on
+    // in that shift instead of a second one the server would refuse.
+    final existing = await existingOpenShift(_store, user, _serverActiveShift);
+    if (existing != null) return Right(_catalog.shiftModel(existing));
     final registerId = '${body['cash_register_id']}';
     final registers = await _catalog.registers();
     CashRegisterModel? register;

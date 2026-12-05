@@ -19,6 +19,7 @@ import 'package:frantend/features/sales/presentation/cubit/sales_list_cubit.dart
 import 'package:frantend/features/sales/presentation/cubit/sales_list_state.dart';
 import 'package:frantend/mobile/features/pos/mobile_receipt_preview_sheet.dart';
 import 'package:frantend/mobile/features/sales/mobile_sale_detail_page.dart';
+import 'package:frantend/mobile/features/sales/mobile_sale_status.dart';
 import 'package:frantend/mobile/features/sales/mobile_sales_controller.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 import 'package:intl/intl.dart';
@@ -687,31 +688,11 @@ class _SaleHistoryRow extends StatelessWidget {
         AppDesignColors.warning,
         AppDesignColors.warningTint,
       ),
-      SaleSyncBadge.none => switch (status) {
-        'voided' => (
-          'Voided',
-          AppDesignColors.udhaar,
-          AppDesignColors.udhaarTint,
-        ),
-        'cancelled' => (
-          'Cancelled',
-          AppDesignColors.udhaar,
-          AppDesignColors.udhaarTint,
-        ),
-        'returned' => (
-          'Returned',
-          AppDesignColors.warning,
-          AppDesignColors.warningTint,
-        ),
-        'partially_paid' => (
-          'Partial',
-          AppDesignColors.warning,
-          AppDesignColors.warningTint,
-        ),
-        _ when due > Decimal.zero || item.saleType.toLowerCase() == 'credit' =>
-          ('Credit', AppDesignColors.info, AppDesignColors.infoTint),
-        _ => ('Paid', AppDesignColors.jama, AppDesignColors.jamaTint),
-      },
+      SaleSyncBadge.none => mobileSaleStatusChip(
+        status: status,
+        due: due,
+        saleType: item.saleType,
+      ),
     };
 
     return Material(

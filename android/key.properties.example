@@ -1,0 +1,7 @@
+# Release signing for Pak Khata (Google Play upload key).
+# Copy this file to android/key.properties and fill in the two passwords.
+# android/key.properties and *.jks / *.keystore are git-ignored: never commit them.
+storeFile=D:/flutter/sas/keys/pakkhata-upload.jks
+storePassword=CHANGE_ME
+keyAlias=upload
+keyPassword=CHANGE_ME

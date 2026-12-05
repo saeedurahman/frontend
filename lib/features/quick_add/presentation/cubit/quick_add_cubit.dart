@@ -791,7 +791,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (!online) {
       emit(state.copyWith(
         online: false,
-        banner: "You're offline. Your list is safe on this computer. "
+        banner: "You're offline. Your list is safe on this device. "
             'Connect to the internet, then tap Save all.',
         feedback: ScanFeedback(_nextToken, ScanTone.error, 'No internet. Draft kept.'),
       ));
@@ -925,6 +925,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       validated: kept.isNotEmpty,
       clearHighlight: true,
       clearUndoToast: true,
+      // Everything saved: an old "Please fix the red items" no longer applies.
+      clearFeedback: kept.isEmpty,
       summary: QuickAddSummary(
         token: _nextToken,
         created: created,

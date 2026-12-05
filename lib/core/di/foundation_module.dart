@@ -319,6 +319,19 @@ void registerFoundationServices(GetIt sl) {
 
   bool reachable() => sl<ConnectivityProbe>().isReachable;
 
+  // Before a shift is opened on the device: the shift the server already has
+  // open for the user (another device, the web, the demo seed), adopted.
+  Future<Map<String, Object?>?> serverActiveShift() async {
+    if (!reachable()) return null;
+    try {
+      return await sl<OnlineExtras>()
+          .adoptActiveShift()
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return null; // Opened on the device; the sync reports any conflict.
+    }
+  }
+
   // Modifier groups for add-to-cart: read from the device, refreshed in the
   // background. Skipped entirely for a business without restaurant features.
   once<ProductModifierCache>(
@@ -419,6 +432,7 @@ void registerFoundationServices(GetIt sl) {
       remote: sl<PosRemoteDataSource>(),
       errorHandler: sl<ErrorHandler>(),
       userId: userId,
+      serverActiveShift: serverActiveShift,
     ),
   );
   replace<CustomersRepository>(
@@ -452,6 +466,7 @@ void registerFoundationServices(GetIt sl) {
       store: sl<SyncStore>(),
       userId: userId,
       isReachable: reachable,
+      serverActiveShift: serverActiveShift,
     ),
   );
   replace<ExpensesRepository>(

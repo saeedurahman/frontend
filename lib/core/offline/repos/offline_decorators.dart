@@ -9,6 +9,7 @@ import 'package:frantend/core/offline/local_first_reads.dart';
 import 'package:frantend/core/offline/local_history.dart';
 import 'package:frantend/core/offline/offline_writer.dart';
 import 'package:frantend/core/offline/pending_records.dart';
+import 'package:frantend/core/offline/shift_adoption.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
 import 'package:frantend/features/expenses/data/models/expense_list_item_model.dart';
 import 'package:frantend/features/expenses/data/models/expense_payment_response_model.dart';
@@ -361,17 +362,20 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
     required SyncStore store,
     required Future<String?> Function() userId,
     bool Function()? isReachable,
+    ServerActiveShift? serverActiveShift,
   })  : _writer = writer,
         _catalog = catalog,
         _store = store,
         _userId = userId,
-        _isReachable = isReachable;
+        _isReachable = isReachable,
+        _serverActiveShift = serverActiveShift;
 
   final OfflineWriter _writer;
   final LocalCatalog _catalog;
   final SyncStore _store;
   final Future<String?> Function() _userId;
   final bool Function()? _isReachable;
+  final ServerActiveShift? _serverActiveShift;
 
   static const _notOnDevice =
       'This shift is not saved on this device. Connect to the internet to open it.';
@@ -528,8 +532,10 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
     Map<String, dynamic> body,
   ) async {
     final user = await _userId();
-    if (user != null && await _store.openShiftFor(user) != null) {
-      return const Left(ConflictFailure('You already have an open shift'));
+    if (user != null) {
+      // Already open (here, on another device, or seeded): carry on in it.
+      final existing = await existingOpenShift(_store, user, _serverActiveShift);
+      if (existing != null) return Right(_catalog.shiftModel(existing));
     }
     final registerId = '${body['cash_register_id']}';
     CashRegisterModel? register;

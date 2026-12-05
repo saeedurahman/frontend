@@ -111,6 +111,27 @@ mixin PosCubitShiftMixin on PosCubitBase {
     );
   }
 
+  /// Shift data changed (a pull brought the user's shifts, a shift was
+  /// adopted from the server, or closed elsewhere): the till follows without
+  /// a spinner. Nothing happens while a shift is being checked or opened, or
+  /// a sale is being saved.
+  Future<void> recheckShiftQuietly() async {
+    if (state.isCheckingShift || state.isOpeningShift || state.isSubmittingSale) {
+      return;
+    }
+    final result = await _getMyActiveShift();
+    if (isClosed) return;
+    final shift = result.fold((_) => state.activeShift, (s) => s);
+    if (shift?.id == state.activeShift?.id) return;
+    _safeEmit(state.patch(
+      activeShift: shift,
+      shiftSummary: null,
+      selectedRegisterId: shift?.cashRegisterId ?? state.selectedRegisterId,
+      openShiftError: null,
+    ));
+    if (shift != null) await refreshShiftSummary();
+  }
+
   /// Retry button for the shift summary banner.
   Future<void> retryShiftSummary() => refreshShiftSummary();
 
@@ -152,8 +173,11 @@ mixin PosCubitShiftMixin on PosCubitBase {
         return false;
       },
       (shift) {
+        // May be a shift the user already had open (another device, the
+        // demo seed): the sale carries on in it, on its counter.
         _safeEmit(state.patch(
           activeShift: shift,
+          selectedRegisterId: shift.cashRegisterId,
           isOpeningShift: false,
           isCheckingShift: false,
           openShiftError: null,

@@ -66,6 +66,10 @@ mixin PosCubitSessionMixin
         .where((c) => c.topics.any(PosCubitCatalogMixin.catalogTopics.contains))
         .listen((_) => unawaited(refreshCatalog()));
     _taxSettingsSub ??= _taxSettingsChanges?.listen(_onTaxSettingsChanged);
+    _shiftChangesSub ??= (_dataChanges ?? DataChangeBus.instance)
+        .changes
+        .where((c) => c.topics.contains(DataTopic.shifts))
+        .listen((_) => unawaited(recheckShiftQuietly()));
     await _refreshPriceContext();
     if (isClosed) return;
     await Future.wait([

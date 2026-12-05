@@ -15,6 +15,8 @@ import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/pos/data/models/customer_model.dart';
 import 'package:frantend/features/pos/data/models/payment_line_model.dart';
 import 'package:frantend/features/pos/domain/errors/pos_errors.dart';
+import 'package:frantend/features/pos/domain/usecases/pos_local_usecases.dart'
+    show ShiftPolicy;
 import 'package:frantend/features/pos/domain/utils/payment_allocator.dart';
 import 'package:frantend/features/pos/domain/utils/payment_planner.dart';
 import 'package:frantend/features/pos/presentation/cubit/pos_cubit.dart';
@@ -419,6 +421,7 @@ class _MobilePaymentSheetState extends State<MobilePaymentSheet> {
                           _OpenShiftInlineCard(
                             isOpening: state.isOpeningShift,
                             canOpen: canOpenShift,
+                            error: state.openShiftError,
                             onOpen: () =>
                                 widget.posCubit.openShift(Decimal.zero, null),
                           ),
@@ -1046,43 +1049,63 @@ class _LedgerRow extends StatelessWidget {
   }
 }
 
+/// "Open shift first" with its button. Why a shift could not be opened (the
+/// device's or the server's reason, or a missing permission) is shown under
+/// it: opening never fails silently.
 class _OpenShiftInlineCard extends StatelessWidget {
   const _OpenShiftInlineCard({
     required this.isOpening,
     required this.canOpen,
     required this.onOpen,
+    this.error,
   });
 
   final bool isOpening;
   final bool canOpen;
   final VoidCallback onOpen;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
+    final reason = error ?? (canOpen ? null : ShiftPolicy.noPermission);
     return AppCard(
       backgroundColor: AppDesignColors.warningTint,
       borderColor: AppDesignColors.warning,
       padding: const EdgeInsets.all(AppDesignSpacing.md12),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppIcon(
-            AppIcons.warning,
-            size: 18,
-            color: AppDesignColors.warning,
+          Row(
+            children: [
+              const AppIcon(
+                AppIcons.warning,
+                size: 18,
+                color: AppDesignColors.warning,
+              ),
+              const SizedBox(width: AppDesignSpacing.sm),
+              Expanded(
+                child: Text(
+                  ShiftRequiredException.needsShift,
+                  style: AppDesignTypography.labelMd,
+                ),
+              ),
+              AppButton(
+                label: 'Open shift',
+                height: 40,
+                loading: isOpening,
+                onPressed: canOpen && !isOpening ? onOpen : null,
+              ),
+            ],
           ),
-          const SizedBox(width: AppDesignSpacing.sm),
-          Expanded(
-            child: Text(
-              ShiftRequiredException.needsShift,
-              style: AppDesignTypography.labelMd,
+          if (reason != null) ...[
+            const SizedBox(height: AppDesignSpacing.sm),
+            Text(
+              reason,
+              key: const ValueKey('open-shift-error'),
+              style: AppDesignTypography.bodySm
+                  .copyWith(color: AppDesignColors.udhaar),
             ),
-          ),
-          AppButton(
-            label: 'Open shift',
-            height: 40,
-            loading: isOpening,
-            onPressed: canOpen && !isOpening ? onOpen : null,
-          ),
+          ],
         ],
       ),
     );

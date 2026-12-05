@@ -11,8 +11,10 @@ import 'package:frantend/features/sales/data/models/sale_response_model.dart';
 import 'package:frantend/features/sales/presentation/cubit/sale_detail_cubit.dart';
 import 'package:frantend/features/sales/presentation/cubit/sale_detail_state.dart';
 import 'package:frantend/features/sales/presentation/utils/sale_calculations.dart';
+import 'package:frantend/features/sales/presentation/widgets/sale_list_cells.dart';
 import 'package:frantend/mobile/features/pos/mobile_receipt_preview_sheet.dart';
 import 'package:frantend/mobile/features/sales/mobile_return_sheet.dart';
+import 'package:frantend/mobile/features/sales/mobile_sale_status.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -333,31 +335,13 @@ class _HeaderCard extends StatelessWidget {
     final dateText = dt == null
         ? (sale.soldAt ?? '')
         : DateFormat('d MMM yyyy, hh:mm a').format(dt);
-    final status = sale.saleStatus.toLowerCase();
-    final (label, color, tint) = switch (status) {
-      'voided' => ('Voided', AppDesignColors.udhaar, AppDesignColors.udhaarTint),
-      'cancelled' => (
-        'Cancelled',
-        AppDesignColors.udhaar,
-        AppDesignColors.udhaarTint,
-      ),
-      'returned' => (
-        'Returned',
-        AppDesignColors.warning,
-        AppDesignColors.warningTint,
-      ),
-      'partially_paid' => (
-        'Partial',
-        AppDesignColors.warning,
-        AppDesignColors.warningTint,
-      ),
-      _ when due > Decimal.zero => (
-        'Credit',
-        AppDesignColors.info,
-        AppDesignColors.infoTint,
-      ),
-      _ => ('Paid', AppDesignColors.jama, AppDesignColors.jamaTint),
-    };
+    final (label, color, tint) = mobileSaleStatusChip(
+      status: sale.saleStatus,
+      due: due,
+      saleType: sale.saleType,
+    );
+    final showDue = due > Decimal.zero &&
+        !const {'voided', 'cancelled'}.contains(sale.saleStatus.toLowerCase());
 
     return Container(
       padding: const EdgeInsets.all(AppDesignSpacing.md),
@@ -372,11 +356,19 @@ class _HeaderCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  sale.saleNumber ?? sale.clientReceiptNo ?? 'Sale',
-                  style: AppDesignTypography.headlineSm.tnum,
+                // One line at any text size: a sale number must never break
+                // in the middle (INV-20261205-000 / 2).
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    sale.saleNumber ?? sale.clientReceiptNo ?? 'Sale',
+                    maxLines: 1,
+                    style: AppDesignTypography.headlineSm.tnum,
+                  ),
                 ),
               ),
+              const SizedBox(width: AppDesignSpacing.sm),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppDesignSpacing.sm,
@@ -400,6 +392,14 @@ class _HeaderCard extends StatelessWidget {
               color: AppDesignColors.primary,
             ),
           ),
+          if (showDue)
+            Text(
+              'Due ${formatPKR(due, hideZeroDecimals: true)}',
+              key: const Key('sale-detail-due'),
+              style: AppDesignTypography.labelMd.tnum.copyWith(
+                color: AppDesignColors.udhaar,
+              ),
+            ),
           const SizedBox(height: AppDesignSpacing.xs),
           Text(
             '$customerName · $dateText',
@@ -520,7 +520,11 @@ class _PaymentsCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      payments[i].paymentMethod.toUpperCase(),
+                      SaleCalculations.isCreditPayment(payments[i])
+                          ? 'Udhaar (on khata)'
+                          : SalePaymentMethodLabels.labelFor(
+                              payments[i].paymentMethod,
+                            ),
                       style: AppDesignTypography.labelMd,
                     ),
                   ),
@@ -558,6 +562,7 @@ class _TotalsCard extends StatelessWidget {
     final subtotal = DecimalUtils.parse(sale.subtotal ?? '0');
     final discount = DecimalUtils.parse(sale.totalDiscount ?? '0');
     final tax = DecimalUtils.parse(sale.totalTax ?? '0');
+    final credit = SaleCalculations.creditAmount(sale);
     return Container(
       padding: const EdgeInsets.all(AppDesignSpacing.md),
       decoration: BoxDecoration(
@@ -573,6 +578,7 @@ class _TotalsCard extends StatelessWidget {
           const Divider(height: AppDesignSpacing.md),
           _TotalRow('Total', total, bold: true),
           _TotalRow('Paid', paid),
+          if (credit > Decimal.zero) _TotalRow('Udhaar (on khata)', credit),
           if (due > Decimal.zero)
             _TotalRow(
               'Balance due',

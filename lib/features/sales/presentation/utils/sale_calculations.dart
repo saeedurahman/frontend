@@ -19,15 +19,37 @@ abstract final class SaleCalculations {
   static Decimal sumLines(List<SaleLineModel> lines) =>
       lines.fold(Decimal.zero, (sum, line) => sum + lineTotal(line));
 
+  /// An Udhaar (`credit`) payment row books the amount on the customer's
+  /// khata: it is still owed, not money received.
+  static bool isCreditPayment(SalePaymentModel p) =>
+      p.paymentMethod.trim().toLowerCase() == 'credit';
+
+  /// What the customer actually paid (cash, card, ...), without Udhaar.
+  ///
+  /// The payment rows decide when there are any: the server's sale detail has
+  /// no `total_paid`, and the device's own record stores it WITH the Udhaar
+  /// part. A sale summary without rows falls back to its `total_paid` (pulled
+  /// summaries already leave Udhaar out).
   static Decimal totalPaid(SaleResponseModel sale) {
+    if (sale.payments.isNotEmpty) {
+      return sale.payments.fold(
+        Decimal.zero,
+        (sum, p) =>
+            isCreditPayment(p) ? sum : sum + DecimalUtils.parse(p.amount),
+      );
+    }
     if (sale.totalPaid != null && sale.totalPaid!.isNotEmpty) {
       return DecimalUtils.parse(sale.totalPaid!);
     }
-    return sale.payments.fold(
-      Decimal.zero,
-      (sum, p) => sum + DecimalUtils.parse(p.amount),
-    );
+    return Decimal.zero;
   }
+
+  /// The part of the sale put on the customer's khata (Udhaar).
+  static Decimal creditAmount(SaleResponseModel sale) => sale.payments.fold(
+        Decimal.zero,
+        (sum, p) =>
+            isCreditPayment(p) ? sum + DecimalUtils.parse(p.amount) : sum,
+      );
 
   static Decimal balanceDue(SaleResponseModel sale) {
     final total = DecimalUtils.parse(sale.totalAmount);

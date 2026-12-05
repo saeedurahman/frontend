@@ -18,12 +18,14 @@ import 'package:frantend/features/quick_add/domain/quick_add_row.dart';
 import 'package:frantend/features/quick_add/presentation/cubit/quick_add_cubit.dart';
 import 'package:frantend/features/quick_add/presentation/cubit/quick_add_state.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
+import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// M5-S2 Quick Add by Scan: continuous camera scan, GS1/normalisation &
 /// `/products/lookup` via shared [QuickAddCubit] (suggestions hook stays null),
-/// draft list with qty steppers, cost & sale price, supplier & Paid now,
-/// and Save all with per-line results.
+/// draft list with qty steppers, cost & sale price, batch & expiry for items
+/// that track expiry (same rules and payload as the desktop grid), supplier &
+/// Paid now, and Save all with per-line results.
 class MobileQuickAddPage extends StatefulWidget {
   const MobileQuickAddPage({
     super.key,
@@ -42,14 +44,9 @@ class MobileQuickAddPage extends StatefulWidget {
   final HapticsService? hapticsService;
   final bool showCamera;
 
-  static Future<void> open(
-    BuildContext context, {
-    required UserAccess access,
-  }) {
+  static Future<void> open(BuildContext context, {required UserAccess access}) {
     return Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => MobileQuickAddPage(access: access),
-      ),
+      MaterialPageRoute(builder: (_) => MobileQuickAddPage(access: access)),
     );
   }
 
@@ -128,6 +125,8 @@ class _MobileQuickAddPageState extends State<MobileQuickAddPage> {
   }
 
   Future<void> _pickSupplier(QuickAddState state) async {
+    // Same as the expiry picker: no keyboard for the last field afterwards.
+    FocusManager.instance.primaryFocus?.unfocus();
     final chosen = await showAppBottomSheet<PickOption>(
       context: context,
       builder: (ctx) => Padding(
@@ -162,6 +161,30 @@ class _MobileQuickAddPageState extends State<MobileQuickAddPage> {
     if (chosen != null && mounted) {
       _cubit.setSupplier(chosen.id, chosen.label);
     }
+  }
+
+  /// Expiry dates are picked, never typed: a date before today is refused by
+  /// the same check as the desktop grid, so the picker starts at today.
+  Future<void> _pickExpiry(QuickAddRow row) async {
+    // Unfocus the field itself (not the page scope): that also clears the
+    // page's "last focused" entry, so the keyboard does not come back when
+    // the picker closes.
+    FocusManager.instance.primaryFocus?.unfocus();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final last = DateTime(today.year + 15, 12, 31);
+    var initial = row.expiry ?? DateTime(today.year + 1, today.month + 1, 0);
+    if (initial.isBefore(today)) initial = today;
+    if (initial.isAfter(last)) initial = last;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: today,
+      lastDate: last,
+      helpText: 'Expiry date',
+      fieldLabelText: 'Expiry date',
+    );
+    if (picked != null && mounted) _cubit.setExpiry(row.id, picked);
   }
 
   Future<void> _showSummaryDialog(QuickAddSummary summary) async {
@@ -246,6 +269,9 @@ class _MobileQuickAddPageState extends State<MobileQuickAddPage> {
   Widget build(BuildContext context) {
     final canPaidNow = widget.access.can(Perm.suppliersPaymentsCreate);
     final canPurchase = widget.access.can(Perm.purchasesCreate);
+    // Read above the Scaffold: its body sees no keyboard inset (the Scaffold
+    // already shrinks the body for it).
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
       backgroundColor: AppDesignColors.canvas,
@@ -305,127 +331,162 @@ class _MobileQuickAddPageState extends State<MobileQuickAddPage> {
               return const Center(child: CircularProgressIndicator());
             }
 
+            // The camera folds away while the keyboard is up, and the scan
+            // header scrolls with the lines: only Save all is pinned, so the
+            // field being typed in and Save all stay on screen (360 x 640 too).
+            final header = Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDesignSpacing.screenHorizontal,
+                AppDesignSpacing.sm,
+                AppDesignSpacing.screenHorizontal,
+                AppDesignSpacing.xs,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (canPurchase)
+                    AppSegmentedTabs<QuickAddMode>(
+                      selected: state.mode,
+                      onChanged: _cubit.setMode,
+                      items: const [
+                        AppSegmentedTabItem(
+                          value: QuickAddMode.openingStock,
+                          label: 'Opening stock',
+                          icon: AppIcons.posList,
+                        ),
+                        AppSegmentedTabItem(
+                          value: QuickAddMode.purchase,
+                          label: 'Purchase',
+                          icon: AppIcons.posPurchase,
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: AppDesignSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _manualCtrl,
+                          onSubmitted: (_) => _submitManualBarcode(),
+                          decoration: const InputDecoration(
+                            labelText: 'Scan or type barcode',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppDesignSpacing.xs),
+                      AppButton(label: 'Add', onPressed: _submitManualBarcode),
+                    ],
+                  ),
+                  if (state.feedback != null) ...[
+                    const SizedBox(height: AppDesignSpacing.xs),
+                    Text(
+                      state.feedback!.message,
+                      style: AppDesignTypography.labelSm.copyWith(
+                        color: switch (state.feedback!.tone) {
+                          ScanTone.success => AppDesignColors.jama,
+                          ScanTone.warning => AppDesignColors.warning,
+                          ScanTone.error => AppDesignColors.udhaar,
+                        },
+                      ),
+                    ),
+                  ],
+                  if (state.banner != null) ...[
+                    const SizedBox(height: AppDesignSpacing.xs),
+                    Text(
+                      state.banner!,
+                      key: const Key('qa-banner'),
+                      style: AppDesignTypography.bodySm.copyWith(
+                        color: state.online
+                            ? AppDesignColors.udhaar
+                            : AppDesignColors.warning,
+                      ),
+                    ),
+                  ],
+                  if (state.restorable != null && state.rows.isEmpty) ...[
+                    const SizedBox(height: AppDesignSpacing.sm),
+                    AppButton(
+                      label: 'Resume draft (${state.restorable} items)',
+                      variant: AppButtonVariant.secondary,
+                      onPressed: _cubit.resumeDraft,
+                    ),
+                  ],
+                ],
+              ),
+            );
+            const listPad = EdgeInsets.symmetric(
+              horizontal: AppDesignSpacing.screenHorizontal,
+            );
             return Column(
               children: [
-                if (widget.showCamera && _cameraExpanded)
+                if (widget.showCamera && _cameraExpanded && !keyboardOpen)
                   SizedBox(
                     height: 160,
                     width: double.infinity,
                     child: MobileScanner(onDetect: _onCameraDetect),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDesignSpacing.screenHorizontal,
-                    AppDesignSpacing.sm,
-                    AppDesignSpacing.screenHorizontal,
-                    AppDesignSpacing.xs,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (canPurchase)
-                        AppSegmentedTabs<QuickAddMode>(
-                          selected: state.mode,
-                          onChanged: _cubit.setMode,
-                          items: const [
-                            AppSegmentedTabItem(
-                              value: QuickAddMode.openingStock,
-                              label: 'Opening stock',
-                              icon: AppIcons.posList,
+                Expanded(
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(child: header),
+                      if (state.rows.isEmpty)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Padding(
+                            padding: EdgeInsets.all(
+                              AppDesignSpacing.screenHorizontal,
                             ),
-                            AppSegmentedTabItem(
-                              value: QuickAddMode.purchase,
-                              label: 'Purchase',
-                              icon: AppIcons.posPurchase,
-                            ),
-                          ],
-                        ),
-                      const SizedBox(height: AppDesignSpacing.sm),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _manualCtrl,
-                              onSubmitted: (_) => _submitManualBarcode(),
-                              decoration: const InputDecoration(
-                                labelText: 'Scan or type barcode',
-                              ),
+                            child: AppEmptyState(
+                              illustration: AppIllustrations.emptyCatalog,
+                              message:
+                                  'Scan a barcode above to start adding stock or new products.',
                             ),
                           ),
-                          const SizedBox(width: AppDesignSpacing.xs),
-                          AppButton(
-                            label: 'Add',
-                            onPressed: _submitManualBarcode,
-                          ),
-                        ],
-                      ),
-                      if (state.feedback != null) ...[
-                        const SizedBox(height: AppDesignSpacing.xs),
-                        Text(
-                          state.feedback!.message,
-                          style: AppDesignTypography.labelSm.copyWith(
-                            color: switch (state.feedback!.tone) {
-                              ScanTone.success => AppDesignColors.jama,
-                              ScanTone.warning => AppDesignColors.warning,
-                              ScanTone.error => AppDesignColors.udhaar,
+                        )
+                      else ...[
+                        SliverPadding(
+                          padding: listPad.copyWith(top: AppDesignSpacing.sm),
+                          sliver: SliverList.builder(
+                            itemCount: state.rows.length,
+                            itemBuilder: (context, index) {
+                              final row = state.rows[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppDesignSpacing.sm,
+                                ),
+                                child: _QuickAddRowCard(
+                                  row: row,
+                                  batchRequired: state.settings.requireBatch,
+                                  onSetText: (field, val) =>
+                                      _cubit.setText(row.id, field, val),
+                                  onPickExpiry: () => _pickExpiry(row),
+                                  onDelete: () => _cubit.deleteRow(row.id),
+                                ),
+                              );
                             },
                           ),
                         ),
-                      ],
-                      if (state.restorable != null && state.rows.isEmpty) ...[
-                        const SizedBox(height: AppDesignSpacing.sm),
-                        AppButton(
-                          label:
-                              'Resume draft (${state.restorable} items)',
-                          variant: AppButtonVariant.secondary,
-                          onPressed: _cubit.resumeDraft,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: state.rows.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(
-                            AppDesignSpacing.screenHorizontal,
-                          ),
-                          child: AppEmptyState(
-                            illustration: AppIllustrations.emptyCatalog,
-                            message:
-                                'Scan a barcode above to start adding stock or new products.',
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(
-                            AppDesignSpacing.screenHorizontal,
-                          ),
-                          itemCount: state.rows.length +
-                              (state.mode == QuickAddMode.purchase ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (state.mode == QuickAddMode.purchase &&
-                                index == state.rows.length) {
-                              return _PurchaseOptionsCard(
+                        if (state.mode == QuickAddMode.purchase)
+                          SliverPadding(
+                            padding: listPad,
+                            sliver: SliverToBoxAdapter(
+                              child: _PurchaseOptionsCard(
                                 state: state,
                                 paidNow: canPaidNow ? _paidNow : null,
                                 total: _cubit.purchaseTotal,
                                 onPickSupplier: () => _pickSupplier(state),
-                              );
-                            }
-                            final row = state.rows[index];
-                            return Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: AppDesignSpacing.sm,
                               ),
-                              child: _QuickAddRowCard(
-                                row: row,
-                                onSetText: (field, val) =>
-                                    _cubit.setText(row.id, field, val),
-                                onDelete: () => _cubit.deleteRow(row.id),
-                              ),
-                            );
-                          },
+                            ),
+                          ),
+                        const SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: AppDesignSpacing.screenHorizontal,
+                          ),
                         ),
+                      ],
+                    ],
+                  ),
                 ),
                 if (state.rows.isNotEmpty)
                   Container(
@@ -522,18 +583,35 @@ class _PurchaseOptionsCard extends StatelessWidget {
 class _QuickAddRowCard extends StatelessWidget {
   const _QuickAddRowCard({
     required this.row,
+    required this.batchRequired,
     required this.onSetText,
+    required this.onPickExpiry,
     required this.onDelete,
   });
 
   final QuickAddRow row;
+
+  /// The business requires a batch number on every stock line
+  /// (`QuickAddSettings.requireBatch`).
+  final bool batchRequired;
   final void Function(QuickAddField, String) onSetText;
+  final VoidCallback onPickExpiry;
   final VoidCallback onDelete;
+
+  /// Same fields as the desktop grid's Batch / Expiry cells, per line: shown
+  /// for an item that tracks expiry (and the batch also when the business
+  /// requires one), hidden for every other item.
+  bool get _showBatch => row.trackExpiry || batchRequired;
+  bool get _showExpiry => row.trackExpiry;
 
   @override
   Widget build(BuildContext context) {
     final (badgeLabel, color, tint) = switch (row.status) {
-      RowStatus.known => ('Known', AppDesignColors.jama, AppDesignColors.jamaTint),
+      RowStatus.known => (
+        'Known',
+        AppDesignColors.jama,
+        AppDesignColors.jamaTint,
+      ),
       RowStatus.newReady => (
         'New',
         AppDesignColors.info,
@@ -552,6 +630,12 @@ class _QuickAddRowCard extends StatelessWidget {
     };
 
     final qtyNum = row.qty.toBigInt().toInt();
+    final errorField = row.error?.field;
+    String? errorOn(QuickAddField f) =>
+        errorField == f ? row.error!.message : null;
+    final inlineError =
+        errorField == QuickAddField.batch && _showBatch ||
+        errorField == QuickAddField.expiry && _showExpiry;
 
     return Container(
       padding: const EdgeInsets.all(AppDesignSpacing.md12),
@@ -629,8 +713,7 @@ class _QuickAddRowCard extends StatelessWidget {
               AppIconCircleButton(
                 icon: AppIcons.plus,
                 semanticLabel: 'Increase qty',
-                onPressed: () =>
-                    onSetText(QuickAddField.qty, '${qtyNum + 1}'),
+                onPressed: () => onSetText(QuickAddField.qty, '${qtyNum + 1}'),
               ),
               const SizedBox(width: AppDesignSpacing.sm),
               Expanded(
@@ -658,7 +741,67 @@ class _QuickAddRowCard extends StatelessWidget {
               ),
             ],
           ),
-          if (row.error != null) ...[
+          if (_showBatch || _showExpiry) ...[
+            const SizedBox(height: AppDesignSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_showBatch)
+                  Expanded(
+                    child: _BatchField(
+                      key: ValueKey('qa-batch-${row.id}'),
+                      value: row.batchNo,
+                      label: batchRequired ? 'Batch no. *' : 'Batch no.',
+                      errorText: errorOn(QuickAddField.batch),
+                      onChanged: (v) => onSetText(QuickAddField.batch, v),
+                    ),
+                  ),
+                if (_showBatch && _showExpiry)
+                  const SizedBox(width: AppDesignSpacing.xs),
+                if (_showExpiry)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'Pick expiry date',
+                      child: InkWell(
+                        key: ValueKey('qa-expiry-${row.id}'),
+                        onTap: onPickExpiry,
+                        borderRadius: BorderRadius.circular(
+                          AppDesignRadii.input,
+                        ),
+                        child: InputDecorator(
+                          isEmpty: row.expiry == null,
+                          decoration: InputDecoration(
+                            labelText: 'Expiry date *',
+                            errorText: errorOn(QuickAddField.expiry),
+                            errorMaxLines: 2,
+                            suffixIcon: const Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                end: AppDesignSpacing.sm,
+                              ),
+                              child: AppIcon(AppIcons.calendar, size: 18),
+                            ),
+                            suffixIconConstraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 24,
+                            ),
+                          ),
+                          child: Text(
+                            row.expiry == null
+                                ? ''
+                                : DateFormat('dd MMM yy').format(row.expiry!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppDesignTypography.bodyMd.tnum,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (row.error != null && !inlineError) ...[
             const SizedBox(height: AppDesignSpacing.xs),
             Text(
               row.error!.message,
@@ -675,6 +818,63 @@ class _QuickAddRowCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The batch number of one line. A later GS1 scan can fill the batch of a line
+/// already on screen, so an outside change is shown unless the field is being
+/// typed in.
+class _BatchField extends StatefulWidget {
+  const _BatchField({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.errorText,
+    required this.onChanged,
+  });
+
+  final String value;
+  final String label;
+  final String? errorText;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_BatchField> createState() => _BatchFieldState();
+}
+
+class _BatchFieldState extends State<_BatchField> {
+  late final _ctrl = TextEditingController(text: widget.value);
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant _BatchField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && widget.value != _ctrl.text) {
+      _ctrl.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _ctrl,
+      focusNode: _focus,
+      textCapitalization: TextCapitalization.characters,
+      textInputAction: TextInputAction.done,
+      onChanged: widget.onChanged,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: widget.errorText,
+        errorMaxLines: 2,
       ),
     );
   }

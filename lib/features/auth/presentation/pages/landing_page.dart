@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 class LandingPage extends StatelessWidget {
   const LandingPage({super.key});
 
-  // Natural pixel size of assets/app_logos/smart_pak.png.
+  // Natural pixel size of assets/app_logos/smart_pak.webp.
   static const double _imageWidth = 1024;
   static const double _imageHeight = 683;
 
@@ -33,7 +33,7 @@ class LandingPage extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Image.asset(
-                    'assets/app_logos/smart_pak.png',
+                    'assets/app_logos/smart_pak.webp',
                     fit: BoxFit.fill,
                   ),
                   // Navbar: Login

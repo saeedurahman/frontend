@@ -202,6 +202,7 @@ class PosCubitBase extends Cubit<PosState> {
   /// first sync or a change made elsewhere shows up without a manual refresh.
   final DataChangeBus? _dataChanges;
   StreamSubscription<DataChange>? _catalogChangesSub;
+  StreamSubscription<DataChange>? _shiftChangesSub;
   bool _catalogRefreshing = false;
   bool _catalogRefreshAgain = false;
 
@@ -301,6 +302,7 @@ class PosCubitBase extends Cubit<PosState> {
     unawaited(_priceChangesSub?.cancel());
     unawaited(_stockChangesSub?.cancel());
     unawaited(_catalogChangesSub?.cancel());
+    unawaited(_shiftChangesSub?.cancel());
     unawaited(_taxSettingsSub?.cancel());
     return super.close();
   }

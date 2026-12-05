@@ -151,7 +151,7 @@ void main() {
       );
     });
 
-    test('shift gate: open, conflict while open, active lookup, close', () async {
+    test('shift gate: open, open again carries on in it, active lookup', () async {
       final repo = _repo(rig);
       expect((await repo.getActiveShift('reg-1')).getOrElse(() => null), isNull);
 
@@ -164,8 +164,13 @@ void main() {
       expect(opened.register?.name, 'Front');
       expect((await repo.getActiveShift('reg-1')).getOrElse(() => null)!.id, opened.id);
 
+      // Already open: the same shift comes back (no second one, no conflict).
       final again = await repo.openShift({'cash_register_id': 'reg-1'});
-      expect(again.fold((f) => f, (_) => null), isA<ConflictFailure>());
+      expect(again.getOrElse(() => throw 'open failed').id, opened.id);
+      expect(
+        (await rig.store.ops()).where((o) => o.type == 'shift.open'),
+        hasLength(1),
+      );
     });
 
     test('shift summary is computed from the device\'s own sales', () async {

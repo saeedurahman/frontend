@@ -61,3 +61,8 @@ launch.local.json
 *.log.1
 /logs/
 *.msix
+
+# Signing keys (Android upload key and its passwords): never commit
+key.properties
+*.jks
+*.keystore

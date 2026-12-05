@@ -179,6 +179,7 @@ class ReceiptContextLoader {
       cashierName: await _cashier(sale, row),
       branchName: await _name('branch', sale.branchId),
       registerName: await _registerName(sale, row),
+      customerName: sale.customer?.name ?? await _customerName(sale.customerId),
       customerPhone: sale.customer?.phone ?? await _customerPhone(sale.customerId),
       products: await _products(sale, layout),
       previousBalance: balances.$1,
@@ -232,6 +233,12 @@ class ReceiptContextLoader {
       registerId = _s(pulled?['cash_register_id']);
     }
     return _name('cash_register', registerId);
+  }
+
+  Future<String?> _customerName(String? customerId) async {
+    if (customerId == null) return null;
+    final c = await _store.entity('customer', customerId);
+    return _s(c?['name']);
   }
 
   Future<String?> _customerPhone(String? customerId) async {

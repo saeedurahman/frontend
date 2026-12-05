@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'package:dartz/dartz.dart';
 import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frantend/core/data_changes/data_change_bus.dart';
+import 'package:frantend/core/design/design.dart';
+import 'package:frantend/core/localization/app_localizations.dart';
+import 'package:frantend/core/permissions/user_access.dart';
 import 'package:frantend/core/tax/tax_settings.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
 import 'package:frantend/core/identity/id_generator.dart';
@@ -39,6 +44,7 @@ import 'package:frantend/features/products/domain/usecases/get_products_usecase.
 import 'package:frantend/features/restaurant/domain/usecases/restaurant_usecases.dart';
 import 'package:frantend/features/settings/data/models/tax_rate_model.dart';
 import 'package:frantend/features/settings/domain/usecases/settings_usecases.dart';
+import 'package:frantend/mobile/features/pos/mobile_payment_sheet.dart';
 
 class _Products extends Fake implements GetProductsUseCase {
   @override
@@ -279,9 +285,11 @@ class _Rig {
       getCustomerUseCase: _GetCustomer(),
       getCustomerBalanceUseCase: _GetBalance(),
       taxSettingsChanges: taxChanges.stream,
+      dataChanges: bus,
     );
   }
 
+  final bus = DataChangeBus();
   final taxChanges = StreamController<TaxSettings>.broadcast();
   final price = _Price();
   final createSale = _CreateSale();
@@ -403,6 +411,73 @@ void main() {
       expect(ok, isTrue);
       expect(rig.cubit.state.openShiftError, isNull);
       expect(rig.cubit.state.activeShift?.id, 's1');
+    });
+
+    // BLK-M9-01: the server already had a shift open for this user (demo
+    // seed, another device): opening returns it and the sale goes on in it,
+    // on that shift's counter.
+    test('an adopted server shift becomes the shift, on its counter', () async {
+      await start(withShift: false);
+      rig.openShift.result = const Right(
+        RegisterShiftModel(id: 'srv-shift', cashRegisterId: 'r9'),
+      );
+      expect(await rig.cubit.openShift(Decimal.zero, null), isTrue);
+      expect(rig.cubit.state.activeShift?.id, 'srv-shift');
+      expect(rig.cubit.state.selectedRegisterId, 'r9');
+      await rig.cubit.submitSale([_cash('100')]);
+      expect(rig.createSale.bodies.single['register_shift_id'], 'srv-shift');
+    });
+
+    test('shift data changing (a pull, an adoption) updates the till quietly',
+        () async {
+      await start(withShift: false);
+      expect(rig.cubit.state.activeShift, isNull);
+      rig.myShift.shift =
+          const RegisterShiftModel(id: 'srv-shift', cashRegisterId: 'r1');
+      rig.bus.publish({DataTopic.shifts});
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(rig.cubit.state.activeShift?.id, 'srv-shift');
+      expect(rig.cubit.state.isCheckingShift, isFalse);
+
+      // Closed elsewhere: the till drops it.
+      rig.myShift.shift = null;
+      rig.bus.publish({DataTopic.shifts});
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(rig.cubit.state.activeShift, isNull);
+    });
+
+    Widget sheet(UserAccess access) => MaterialApp(
+          theme: AppMobileTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MobilePaymentSheet(posCubit: rig.cubit, userAccess: access),
+          ),
+        );
+
+    testWidgets('the payment sheet shows why Open shift failed', (tester) async {
+      await tester.runAsync(() => start(withShift: false));
+      await tester.pumpWidget(sheet(const UserAccess(role: 'owner')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('open-shift-error')), findsNothing);
+
+      await tester.tap(find.text('Open shift'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(find.text('Register is already in use'), findsOneWidget);
+      expect(rig.cubit.state.activeShift, isNull);
+    });
+
+    testWidgets('without the permission the sheet says so', (tester) async {
+      await tester.runAsync(() => start(withShift: false));
+      await tester.pumpWidget(sheet(const UserAccess(
+        role: 'cashier',
+        permissionKeys: ['sales.create'],
+      )));
+      await tester.pump();
+      expect(find.text(ShiftPolicy.noPermission), findsOneWidget);
     });
   });
 

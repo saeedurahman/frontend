@@ -1769,15 +1769,98 @@ class SyncStore {
     return rows.isEmpty ? null : rows.first;
   }
 
-  /// The user's open shift on this device (newest first).
+  /// The user's open shift (newest first): one opened on this device, or one
+  /// the server has open for the user (opened on another device, on the web,
+  /// or seeded), as the pulled `register_shift` rows say.
+  ///
+  /// A pulled open shift is copied into `local_shifts` as `synced`, so its
+  /// sales, closing it and the drawer maths work as for a shift opened here.
+  /// A synced copy that the server has since closed is closed here too.
   Future<Map<String, Object?>?> openShiftFor(String userId, {String? registerId}) async {
     final rows = await _rows(
       "SELECT * FROM local_shifts WHERE user_id = ? AND status = 'open' "
       "AND sync_state != 'discarded'${registerId == null ? '' : ' AND register_id = ?'} "
-      'ORDER BY opened_at DESC LIMIT 1',
+      'ORDER BY opened_at DESC',
       [userId, if (registerId != null) registerId],
     );
-    return rows.isEmpty ? null : rows.first;
+    for (final row in rows) {
+      if (row['sync_state'] == 'synced' && await _closedOnServer(row)) continue;
+      return row;
+    }
+    return _adoptPulledOpenShift(userId, registerId: registerId);
+  }
+
+  /// Copies a shift the server reports open for the user
+  /// (`GET /shifts/my-active`) into `local_shifts` as synced, and tells the
+  /// screens. A shift the device already holds is kept as the device has it
+  /// (a close made here and not yet sent must not be undone); null when that
+  /// copy is no longer open.
+  Future<Map<String, Object?>?> adoptServerShift(Map<String, Object?> row) =>
+      transaction(() async {
+        final id = '${row['id']}';
+        final held = await shift(id);
+        if (held != null) {
+          final usable = held['status'] == 'open' && held['sync_state'] != 'discarded';
+          return usable ? held : null;
+        }
+        await upsertShift({...row, 'status': 'open', 'sync_state': 'synced'});
+        _topicsInTx.add(DataTopic.shifts);
+        return shift(id);
+      });
+
+  /// A synced local shift the pull reports closed: closed here as well.
+  Future<bool> _closedOnServer(Map<String, Object?> row) async {
+    final id = '${row['id']}';
+    final pulled = await entity('register_shift', id);
+    final status = pulled?['status']?.toString();
+    if (pulled == null || status == null || status == 'open') return false;
+    await updateShift(id, {
+      'status': 'closed',
+      'closed_at': pulled['closed_at']?.toString() ?? now().toUtc().toIso8601String(),
+      if (pulled['actual_cash'] != null) 'actual_cash': '${pulled['actual_cash']}',
+    });
+    return true;
+  }
+
+  /// The newest pulled `register_shift` the server has open for [userId]
+  /// (on [registerId] when given), copied into `local_shifts`. A shift this
+  /// device already holds (for example closed here, close not yet sent) is
+  /// left as the device has it.
+  Future<Map<String, Object?>?> _adoptPulledOpenShift(
+    String userId, {
+    String? registerId,
+  }) async {
+    Map<String, dynamic>? newest;
+    for (final data in await entities('register_shift', orderBy: 'id')) {
+      if (data['status']?.toString() != 'open') continue;
+      if (data['opened_by']?.toString() != userId) continue;
+      final register = (data['cash_register_id'] ?? data['register_id'])?.toString();
+      if (register == null || (registerId != null && register != registerId)) continue;
+      if (newest == null ||
+          '${data['opened_at']}'.compareTo('${newest['opened_at']}') > 0) {
+        newest = data;
+      }
+    }
+    if (newest == null) return null;
+    final id = '${newest['id']}';
+    if (await shift(id) != null) return null;
+    final onRegister = '${newest['cash_register_id'] ?? newest['register_id']}';
+    final register = newest['register'];
+    await upsertShift({
+      'id': id,
+      'register_id': onRegister,
+      'register_name': register is Map
+          ? register['name']?.toString()
+          : (await entity('cash_register', onRegister))?['name']?.toString(),
+      'branch_id': newest['branch_id']?.toString(),
+      'user_id': userId,
+      'status': 'open',
+      'opening_float': '${newest['opening_float'] ?? '0'}',
+      'notes': newest['notes']?.toString(),
+      'opened_at': '${newest['opened_at'] ?? now().toUtc().toIso8601String()}',
+      'sync_state': 'synced',
+    });
+    return shift(id);
   }
 
   Future<void> updateShift(String id, Map<String, Object?> changes) async {

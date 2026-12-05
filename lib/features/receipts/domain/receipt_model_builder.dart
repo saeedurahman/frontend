@@ -163,7 +163,7 @@ abstract final class ReceiptModelBuilder {
       rows.add(row('register', ctx.registerName!.trim()));
     }
     if (!isLink && m.showCustomer) {
-      final name = sale.customer?.name.trim() ?? '';
+      final name = (sale.customer?.name ?? ctx.customerName)?.trim() ?? '';
       if (name.isNotEmpty) {
         rows.add(row('customer', name));
       } else if (m.walkinLabel.trim().isNotEmpty) {
