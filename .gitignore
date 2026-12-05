@@ -66,3 +66,6 @@ launch.local.json
 key.properties
 *.jks
 *.keystore
+
+# Release archives (AAB, Dart symbols, R8 mapping) per upload: large, kept locally
+/docs/mobile/release/v*/
