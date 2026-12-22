@@ -748,8 +748,11 @@ class _PriceListImportDialogState extends State<PriceListImportDialog> {
     if (path == null) return;
 
     try {
-      final file = sl<FileSaverService>().readFile(path);
-      final text = await file.readAsString();
+      final bytes = await FileSaverService.readPickedBytes(
+        sl<FileSaverService>(),
+        path,
+      );
+      final text = utf8.decode(bytes);
       setState(() {
         _selectedFilePath = path;
         _csvContent = text;

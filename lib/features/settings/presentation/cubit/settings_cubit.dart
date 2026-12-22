@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/data_changes/auto_refresh.dart';
@@ -184,7 +183,7 @@ class SettingsCubit extends Cubit<SettingsState>
     emit(current.copyWith(isUploadingLogo: true, errorMessage: null));
 
     try {
-      final url = await _imageUpload.uploadImage(File(pickedPath));
+      final url = await uploadPickedImage(_imageUpload, pickedPath);
       final latest = state;
       if (latest is! SettingsLoaded) return;
       emit(

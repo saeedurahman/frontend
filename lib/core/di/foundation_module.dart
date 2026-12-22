@@ -2,6 +2,8 @@ import 'package:frantend/core/tax/tax_settings_store.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
@@ -28,6 +30,7 @@ import 'package:frantend/core/platform/app_window_service.dart';
 import 'package:frantend/core/platform/barcode_scanner_service.dart';
 import 'package:frantend/core/platform/file_saver_service.dart';
 import 'package:frantend/core/platform/file_share_service.dart';
+import 'package:frantend/core/platform/web_file_saver_service.dart';
 import 'package:frantend/core/platform/haptics_service.dart';
 import 'package:frantend/core/platform/image_picker_service.dart';
 import 'package:frantend/core/platform/printer_service.dart';
@@ -149,13 +152,19 @@ void registerFoundationServices(GetIt sl) {
   // ── Platform adapters (Windows implementations) ──────────────────────
   once<SecureKeyStore>(() => const FlutterSecureKeyStore());
   once<PrinterService>(() => const WindowsPrinterService());
-  once<FileSaverService>(() => const WindowsFileSaverService());
+  // In a browser: downloads instead of file paths, the page title instead of a
+  // window title. Desktop and mobile keep their native adapters untouched.
+  once<FileSaverService>(
+    () => kIsWeb ? WebFileSaverService() : const WindowsFileSaverService(),
+  );
   once<FileShareService>(
-    () => (Platform.isAndroid || Platform.isIOS)
+    () => (!kIsWeb && (Platform.isAndroid || Platform.isIOS))
         ? const MobileFileShareService()
         : DesktopFileShareService(sl<FileSaverService>()),
   );
-  once<AppWindowService>(() => WindowsAppWindowService());
+  once<AppWindowService>(
+    () => kIsWeb ? const WebAppWindowService() : WindowsAppWindowService(),
+  );
   once<BarcodeScannerService>(() => KeyboardWedgeBarcodeScanner());
   once<UrlLauncherService>(() => const WindowsUrlLauncherService());
   once<ImagePickerService>(() => const WindowsImagePickerService());

@@ -274,7 +274,8 @@ class _ProductImportDialogState extends State<ProductImportDialog> {
                           icon: Icons.check_circle_outline,
                           color: AppColors.success,
                           text: _savedNote!,
-                          action: _savedPath == null
+                          action: _savedPath == null ||
+                                  !FileSaverService.canRevealFiles
                               ? null
                               : TextButton(
                                   onPressed: () =>

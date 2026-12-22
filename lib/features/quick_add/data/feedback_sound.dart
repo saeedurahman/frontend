@@ -1,7 +1,8 @@
-import 'dart:ffi';
-import 'dart:io';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:frantend/features/quick_add/data/windows_beep.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The two sounds a scan makes.
@@ -36,23 +37,14 @@ class SystemFeedbackSoundService implements FeedbackSoundService {
   void play(FeedbackSound sound) {
     if (!enabled) return;
     try {
-      if (Platform.isWindows) {
-        _windowsBeep(sound);
+      if (!kIsWeb && Platform.isWindows) {
+        windowsMessageBeep(success: sound == FeedbackSound.success);
       } else {
         SystemSound.play(sound == FeedbackSound.success ? SystemSoundType.click : SystemSoundType.alert);
       }
     } catch (_) {
       // No sound is better than a failed scan.
     }
-  }
-
-  static int Function(int)? _messageBeep;
-
-  static void _windowsBeep(FeedbackSound sound) {
-    _messageBeep ??= DynamicLibrary.open('user32.dll')
-        .lookupFunction<Int32 Function(Uint32), int Function(int)>('MessageBeep');
-    // MB_OK (0) is the soft "ding"; MB_ICONHAND (0x10) the error sound.
-    _messageBeep!(sound == FeedbackSound.success ? 0x00000000 : 0x00000010);
   }
 }
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:frantend/core/utils/image_urls.dart';
+import 'package:frantend/shared/widgets/picked_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -719,8 +719,8 @@ class _ImageSection extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(AppDesignRadii.input),
             child: localImagePath != null
-                ? Image.file(
-                    File(localImagePath!),
+                ? PickedImage(
+                    localImagePath!,
                     width: 64,
                     height: 64,
                     fit: BoxFit.cover,

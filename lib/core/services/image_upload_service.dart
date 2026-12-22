@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/network/dio_client.dart';
 import 'package:injectable/injectable.dart';
@@ -29,7 +32,10 @@ class ImageUploadService {
     final formData = FormData.fromMap({
       'file': await MultipartFile.fromFile(imageFile.path, filename: fileName),
     });
+    return _post(formData);
+  }
 
+  Future<String> _post(FormData formData) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         ApiConstants.uploadsImage,
@@ -61,4 +67,41 @@ class ImageUploadService {
       throw ImageUploadException(detail ?? e.message ?? 'Image upload failed');
     }
   }
+}
+
+/// Uploads a picture the user just picked, on every platform.
+///
+/// [path] is what `ImagePickerService.pickImage` returned: a file path on
+/// desktop and mobile, a `blob:` URL in the browser (where there are no files
+/// to open, so the bytes are read from the page instead).
+Future<String> uploadPickedImage(
+  ImageUploadService service,
+  String path, {
+  String? folder,
+}) async {
+  if (!kIsWeb) return service.uploadImage(File(path), folder: folder);
+  final bytes = await XFile(path).readAsBytes();
+  final type = _sniffImageType(bytes);
+  final formData = FormData.fromMap({
+    'file': MultipartFile.fromBytes(
+      bytes,
+      filename: 'image.${type.ext}',
+      contentType: DioMediaType.parse(type.mime),
+    ),
+  });
+  return service._post(formData);
+}
+
+/// The browser gives no file name, so the type comes from the bytes' header.
+({String mime, String ext}) _sniffImageType(Uint8List b) {
+  bool starts(List<int> sig) =>
+      b.length >= sig.length && [for (var i = 0; i < sig.length; i++) b[i] == sig[i]].every((e) => e);
+  if (starts(const [0x89, 0x50, 0x4E, 0x47])) return (mime: 'image/png', ext: 'png');
+  if (starts(const [0x47, 0x49, 0x46, 0x38])) return (mime: 'image/gif', ext: 'gif');
+  if (starts(const [0x52, 0x49, 0x46, 0x46]) &&
+      b.length > 11 &&
+      b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50) {
+    return (mime: 'image/webp', ext: 'webp');
+  }
+  return (mime: 'image/jpeg', ext: 'jpg');
 }

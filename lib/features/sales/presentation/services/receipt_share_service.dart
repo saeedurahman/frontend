@@ -157,10 +157,12 @@ abstract final class ReceiptShareService {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Receipt saved: $fileName'),
-          action: SnackBarAction(
-            label: 'Open folder',
-            onPressed: () => sl<FileSaverService>().openFolder(savedPath),
-          ),
+          action: FileSaverService.canRevealFiles
+              ? SnackBarAction(
+                  label: 'Open folder',
+                  onPressed: () => sl<FileSaverService>().openFolder(savedPath),
+                )
+              : null,
         ),
       );
     }

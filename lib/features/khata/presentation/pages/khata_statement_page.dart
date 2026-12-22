@@ -112,11 +112,14 @@ class _StatementView extends StatelessWidget {
           SnackBar(
             content: Text(notice.message),
             backgroundColor: AppColors.success,
-            action: SnackBarAction(
-              label: StatementText.openFolder,
-              textColor: Colors.white,
-              onPressed: () => cubit.openFolder(path),
-            ),
+            // A browser only downloads: there is no folder to open.
+            action: FileSaverService.canRevealFiles
+                ? SnackBarAction(
+                    label: StatementText.openFolder,
+                    textColor: Colors.white,
+                    onPressed: () => cubit.openFolder(path),
+                  )
+                : null,
           ),
         );
     } else if (notice.isError) {

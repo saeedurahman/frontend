@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -359,7 +358,6 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     final pickedPath = await _imagePicker.pickImage(source: source);
     if (pickedPath == null) return;
 
-    final file = File(pickedPath);
     emit(
       state.copyWith(
         localImagePath: pickedPath,
@@ -369,7 +367,7 @@ class ProductFormCubit extends Cubit<ProductFormState> {
     );
 
     try {
-      final url = await _imageUpload.uploadImage(file);
+      final url = await uploadPickedImage(_imageUpload, pickedPath);
       emit(
         state.copyWith(
           imageUrl: url,

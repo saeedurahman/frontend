@@ -4,23 +4,38 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:frantend/core/platform/web_file_saver_service.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Persists a user-visible file (receipt PDF, export) and tells where.
 abstract class FileSaverService {
+  /// True where a saved file can be shown in the system file manager. A
+  /// browser only downloads, so there is no folder to open.
+  static bool get canRevealFiles => !kIsWeb;
+
+  /// Reads a file chosen with [pickFile], whatever the platform: a file on
+  /// disk, or (in the browser) the bytes the page was given.
+  static Future<Uint8List> readPickedBytes(
+    FileSaverService files,
+    String path,
+  ) {
+    if (files is WebFileSaverService) return files.readBytes(path);
+    return files.readFile(path).readAsBytes();
+  }
+
   /// Converts any file:// URI or raw path to a canonical absolute local file path,
   /// ensuring correct separator characters and optional default extension.
   static String normalizeFilePath(String path, {String? defaultExtension}) {
     var raw = path.trim();
     if (raw.startsWith('file://')) {
       try {
-        raw = Uri.parse(raw).toFilePath(windows: Platform.isWindows);
+        raw = Uri.parse(raw).toFilePath(windows: !kIsWeb && Platform.isWindows);
       } catch (_) {
         raw = raw.replaceFirst(RegExp(r'^file://+'), '');
       }
     } else if (raw.startsWith('file:')) {
       try {
-        raw = Uri.parse(raw).toFilePath(windows: Platform.isWindows);
+        raw = Uri.parse(raw).toFilePath(windows: !kIsWeb && Platform.isWindows);
       } catch (_) {
         raw = raw.replaceFirst(RegExp(r'^file:+'), '');
       }

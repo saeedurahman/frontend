@@ -69,3 +69,9 @@ key.properties
 
 # Release archives (AAB, Dart symbols, R8 mapping) per upload: large, kept locally
 /docs/mobile/release/v*/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

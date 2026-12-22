@@ -1,46 +1,99 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- Replaced by `flutter build --base-href`; "/" when served from the root. -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PakPOS: sales, inventory, khata and accounting for Pakistani businesses. Try the live demo in your browser, no install needed.">
+  <meta name="theme-color" content="#0F6B36">
 
-  <!-- iOS meta tags & icons -->
+  <!-- Link previews (WhatsApp, Facebook, LinkedIn) -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="PakPOS: live demo">
+  <meta property="og:description" content="Sales, inventory, khata and accounting for Pakistani businesses. Open the live demo, no install needed.">
+
+  <!-- iOS / Android "add to home screen" -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="frantend">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="PakPOS">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>frantend</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
+
+
+  <!-- Overwritten at runtime with the brand name (see WebAppWindowService). -->
+  <title>PakPOS</title>
+
+  <style>
+    html, body { height: 100%; margin: 0; background: #0B2E1B; }
+    /* Branded splash: shown from the first byte until Flutter paints. */
+    #splash {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 38%, #14492A 0%, #0B2E1B 62%);
+      color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      transition: opacity .35s ease;
+    }
+    #splash.done { opacity: 0; pointer-events: none; }
+    #splash .logo {
+      width: 84px; height: 84px; border-radius: 22px; background: #0F6B36;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 40px rgba(0,0,0,.35);
+      animation: pop .7s cubic-bezier(.2,.9,.3,1.2) both;
+    }
+    #splash .logo svg { width: 46px; height: 46px; fill: #fff; }
+    #splash h1 { margin: 22px 0 4px; font-size: 26px; font-weight: 700; letter-spacing: .3px; }
+    #splash p  { margin: 0; font-size: 14px; opacity: .72; }
+    #splash .bar {
+      margin-top: 30px; width: 190px; height: 4px; border-radius: 4px;
+      background: rgba(255,255,255,.16); overflow: hidden;
+    }
+    #splash .bar i {
+      display: block; height: 100%; width: 40%; border-radius: 4px; background: #5BD68B;
+      animation: slide 1.3s ease-in-out infinite;
+    }
+    #splash .slow { margin-top: 18px; font-size: 13px; opacity: 0; transition: opacity .4s; max-width: 280px; text-align: center; }
+    #splash .slow.show { opacity: .8; }
+    @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+    @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      #splash .bar i, #splash .logo { animation: none; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div id="splash" role="status" aria-live="polite">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+    </div>
+    <h1>PakPOS</h1>
+    <p>Getting your demo ready</p>
+    <div class="bar"><i></i></div>
+    <div class="slow" id="splash-slow">Taking a little longer than usual. Please keep this page open.</div>
+  </div>
+  <noscript>
+    <p style="position:fixed;inset:0;z-index:20;margin:0;padding:40px;background:#0B2E1B;color:#fff;font-family:sans-serif;text-align:center">
+      PakPOS needs JavaScript. Please enable it in your browser and reload.
+    </p>
+  </noscript>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <script>
+    (function () {
+      var splash = document.getElementById('splash');
+      var slow = document.getElementById('splash-slow');
+      var slowTimer = setTimeout(function () { slow.classList.add('show'); }, 12000);
+      window.addEventListener('flutter-first-frame', function () {
+        clearTimeout(slowTimer);
+        splash.classList.add('done');
+        setTimeout(function () { splash.remove(); }, 450);
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:frantend/core/data_changes/data_change_bus.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
 import 'package:frantend/core/sync/sync_config.dart';
@@ -296,6 +297,7 @@ class SyncStore {
     String sql, [
     List<Object?> args = const [],
   ]) async {
+    await _flushPending(); // a read must see the writes queued before it
     final result = await db.customSelect(
       sql,
       variables: [for (final a in args) _variable(a)],
@@ -303,8 +305,35 @@ class SyncStore {
     return [for (final r in result) r.data];
   }
 
-  Future<void> _exec(String sql, [List<Object?> args = const []]) =>
-      db.customStatement(sql, args);
+  Future<void> _exec(String sql, [List<Object?> args = const []]) {
+    final pending = _pending;
+    if (pending != null) {
+      pending.add((sql, args));
+      return Future<void>.value();
+    }
+    return db.customStatement(sql, args);
+  }
+
+  /// Writes waiting to be sent as one batch (browser only, see
+  /// [applyChanges]); null whenever statements run one by one.
+  List<(String, List<Object?>)>? _pending;
+
+  /// Whether [applyChanges] sends a page as one batch. On in the browser;
+  /// tests switch it on to prove both paths store exactly the same rows.
+  @visibleForTesting
+  bool batchWrites = kIsWeb;
+
+  Future<void> _flushPending() async {
+    final pending = _pending;
+    if (pending == null || pending.isEmpty) return;
+    final queued = List.of(pending);
+    pending.clear();
+    await db.batch((b) {
+      for (final (sql, args) in queued) {
+        b.customStatement(sql, args);
+      }
+    });
+  }
 
   static Variable _variable(Object? a) {
     if (a == null) return const Variable<String>(null);
@@ -485,8 +514,31 @@ class SyncStore {
     final guarded = protectedRows ?? await protectedKeys();
     var applied = 0;
     var hasPriceChanges = false;
+    // In a browser every statement is a round trip to the database worker,
+    // so a thousand-row page crawls when sent one by one. Send the page as a
+    // single batch there; desktop and mobile keep the direct path untouched.
+    final batching = batchWrites && _pending == null;
+    if (batching) _pending = [];
+    try {
+      applied = await _applyAll(changes, guarded, () => hasPriceChanges = true);
+      await _flushPending();
+    } finally {
+      if (batching) _pending = null;
+    }
+    if (hasPriceChanges) {
+      await cleanupDuplicatePriceListItems();
+    }
+    return applied;
+  }
+
+  Future<int> _applyAll(
+    Iterable<SyncChange> changes,
+    Set<String> guarded,
+    void Function() notePriceChange,
+  ) async {
+    var applied = 0;
     for (final c in changes) {
-      if (c.entity == 'price_list_item') hasPriceChanges = true;
+      if (c.entity == 'price_list_item') notePriceChange();
       if (guarded.contains(key(c.entity, c.id))) {
         await _exec(
           'INSERT INTO deferred_changes (entity, id, op, data, seq) '
@@ -498,9 +550,6 @@ class SyncStore {
       }
       await _applyOne(c);
       applied++;
-    }
-    if (hasPriceChanges) {
-      await cleanupDuplicatePriceListItems();
     }
     return applied;
   }

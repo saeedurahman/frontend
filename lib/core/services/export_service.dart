@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/constants/app_colors.dart';
@@ -57,16 +58,19 @@ abstract final class ExportService {
     }
 
     final savePath = FileSaverService.normalizeFilePath(rawSavePath, defaultExtension: normalizedFormat);
-    final parentDir = Directory(p.dirname(savePath));
-    final parentExists = parentDir.existsSync();
-    debugPrint('[ExportFlow] Normalized save path: "$savePath", parentDir="${parentDir.path}", parentFolderExists=$parentExists');
+    // A browser has no folders: the download goes wherever the browser puts it.
+    if (!kIsWeb) {
+      final parentDir = Directory(p.dirname(savePath));
+      final parentExists = parentDir.existsSync();
+      debugPrint('[ExportFlow] Normalized save path: "$savePath", parentDir="${parentDir.path}", parentFolderExists=$parentExists');
 
-    if (!parentExists) {
-      try {
-        await parentDir.create(recursive: true);
-        debugPrint('[ExportFlow] Created missing parent directory: "${parentDir.path}"');
-      } catch (e, st) {
-        debugPrint('[ExportFlow] Exception creating parent directory: $e\n$st');
+      if (!parentExists) {
+        try {
+          await parentDir.create(recursive: true);
+          debugPrint('[ExportFlow] Created missing parent directory: "${parentDir.path}"');
+        } catch (e, st) {
+          debugPrint('[ExportFlow] Exception creating parent directory: $e\n$st');
+        }
       }
     }
 
@@ -267,17 +271,23 @@ abstract final class ExportService {
       return false;
     }
 
-    final writtenFile = File(finalPath);
-    final fileExists = writtenFile.existsSync();
-    final fileLength = fileExists ? writtenFile.lengthSync() : 0;
-    debugPrint('[ExportFlow] Verification: finalPath="$finalPath", exists=$fileExists, length=$fileLength bytes');
+    // On disk we re-check the file; a browser download cannot be inspected.
+    final int fileLength;
+    if (kIsWeb) {
+      fileLength = fileBytes.length;
+    } else {
+      final writtenFile = File(finalPath);
+      final fileExists = writtenFile.existsSync();
+      fileLength = fileExists ? writtenFile.lengthSync() : 0;
+      debugPrint('[ExportFlow] Verification: finalPath="$finalPath", exists=$fileExists, length=$fileLength bytes');
 
-    if (!fileExists || fileLength == 0) {
-      debugPrint('[ExportFlow] Verification failed! File does not exist or has length 0.');
-      if (context.mounted) {
-        AppAlerts.showErrorMessage(context, 'Export failed: file is missing or empty at $finalPath');
+      if (!fileExists || fileLength == 0) {
+        debugPrint('[ExportFlow] Verification failed! File does not exist or has length 0.');
+        if (context.mounted) {
+          AppAlerts.showErrorMessage(context, 'Export failed: file is missing or empty at $finalPath');
+        }
+        return false;
       }
-      return false;
     }
 
     debugPrint('[ExportFlow] SUCCESS! Export completed: $finalPath ($fileLength bytes)');
@@ -291,19 +301,21 @@ abstract final class ExportService {
             children: [
               Expanded(
                 child: Text(
-                  'Export saved: $fileName ($fileLength bytes)',
+                  '${kIsWeb ? 'Export downloaded' : 'Export saved'}: $fileName ($fileLength bytes)',
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              TextButton(
-                onPressed: () => fileSaver.openFile(finalPath),
-                child: const Text('Open file', style: TextStyle(color: Colors.amberAccent)),
-              ),
-              const SizedBox(width: 4),
-              TextButton(
-                onPressed: () => fileSaver.openFolder(finalPath),
-                child: const Text('Open folder', style: TextStyle(color: Colors.white)),
-              ),
+              if (FileSaverService.canRevealFiles) ...[
+                TextButton(
+                  onPressed: () => fileSaver.openFile(finalPath),
+                  child: const Text('Open file', style: TextStyle(color: Colors.amberAccent)),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  onPressed: () => fileSaver.openFolder(finalPath),
+                  child: const Text('Open folder', style: TextStyle(color: Colors.white)),
+                ),
+              ],
             ],
           ),
         ),

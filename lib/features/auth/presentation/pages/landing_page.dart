@@ -10,11 +10,8 @@ class LandingPage extends StatelessWidget {
   static const double _imageWidth = 1024;
   static const double _imageHeight = 683;
 
-  void _watchDemo(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Demo video coming soon!')),
-    );
-  }
+  /// "Watch Demo" opens the live demo (pick a sample business and use it).
+  void _watchDemo(BuildContext context) => context.go(RouteNames.demo);
 
   @override
   Widget build(BuildContext context) {

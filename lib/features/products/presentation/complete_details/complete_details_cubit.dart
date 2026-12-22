@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -208,7 +207,7 @@ class CompleteDetailsCubit extends Cubit<CompleteDetailsState> {
     if (path == null) return;
     emit(state.copyWith(uploading: true, clearError: true));
     try {
-      final url = await _upload.uploadImage(File(path));
+      final url = await uploadPickedImage(_upload, path);
       emit(state.copyWith(uploading: false, imageUrl: url));
     } on ImageUploadException catch (e) {
       emit(state.copyWith(uploading: false, error: e.message));

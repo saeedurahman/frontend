@@ -1,0 +1,11 @@
+{
+  // Cloudflare static hosting for the web demo. Deploy with:
+  //   powershell -File scripts/build_web.ps1 ; npx wrangler deploy
+  // Cache/wasm headers come from web/_headers (copied into build/web).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pakpos-demo",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./build/web"
+  }
+}

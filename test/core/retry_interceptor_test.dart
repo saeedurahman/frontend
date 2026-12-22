@@ -297,6 +297,8 @@ void main() {
         '/invoice/export/inventory',
         '/reports/x',
         '/products/upload',
+        '/auth/demo',
+        '/auth/demo/types',
       ]) {
         expect(TimeoutInterceptor.isLongRunning(p), isTrue, reason: p);
       }

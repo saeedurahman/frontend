@@ -18,6 +18,8 @@ class TimeoutInterceptor extends Interceptor {
     '/upload',
     '/dashboard',
     '/sync',
+    // Builds a whole sample shop (items, customers, khata) on first call.
+    '/auth/demo',
   ];
 
   static bool isLongRunning(String path) {

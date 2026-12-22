@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:frantend/core/constants/app_colors.dart';
 import 'package:frantend/core/di/injection.dart';
+import 'package:frantend/core/platform/file_saver_service.dart';
 import 'package:frantend/core/utils/logger.dart';
 import 'package:frantend/features/purchases/data/models/purchase_order_model.dart';
 import 'package:frantend/features/purchases/presentation/services/purchase_order_pdf_service.dart';
@@ -19,10 +20,12 @@ abstract final class PurchaseOrderPdfActions {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Saved ${order.poNumber}'),
-            action: SnackBarAction(
-              label: 'Open folder',
-              onPressed: () => service.openFolder(path),
-            ),
+            action: FileSaverService.canRevealFiles
+                ? SnackBarAction(
+                    label: 'Open folder',
+                    onPressed: () => service.openFolder(path),
+                  )
+                : null,
           ),
         );
       });

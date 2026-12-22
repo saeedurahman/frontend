@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/offline/receipt_branding_source.dart';
@@ -259,6 +260,7 @@ abstract final class SaleReceiptService {
       'receipt_${sale.clientReceiptNo ?? sale.saleNumber ?? sale.id}.pdf',
       bytes,
     );
-    return File(path);
+    // A browser download has no file on disk to hand back.
+    return kIsWeb ? null : File(path);
   }
 }

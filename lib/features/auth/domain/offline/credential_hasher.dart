@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// One-way, salted, deliberately slow hashing of a secret (password / PIN).
 abstract class CredentialHasher {
@@ -40,6 +41,14 @@ class Pbkdf2CredentialHasher implements CredentialHasher {
   Future<String> hash(String secret, Uint8List salt, {int? iterations}) {
     final rounds = iterations ?? this.iterations;
     final length = keyLength;
+    // Browsers cannot spawn a Dart isolate; compute on this thread, but give
+    // the UI one frame first so a spinner is on screen while it runs.
+    if (kIsWeb) {
+      return Future<String>.delayed(
+        const Duration(milliseconds: 16),
+        () => base64Encode(pbkdf2(secret, salt, rounds, length)),
+      );
+    }
     return Isolate.run(() => base64Encode(pbkdf2(secret, salt, rounds, length)));
   }
 }

@@ -47,9 +47,11 @@ class ImportFilePicker {
     final kind = ImportFileKind.fromFileName(name);
     if (kind == null) return PickedWrongType(name);
     try {
-      final bytes = await _files.readFile(path).readAsBytes();
+      final bytes = await FileSaverService.readPickedBytes(_files, path);
       return PickedOk(ImportFile(name: name, bytes: bytes, kind: kind));
     } on FileSystemException {
+      return PickedUnreadable(name);
+    } on StateError {
       return PickedUnreadable(name);
     }
   }

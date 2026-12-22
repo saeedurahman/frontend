@@ -29,19 +29,21 @@ class DashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final branchId = sl<BranchSelectorCubit>().state.selectedBranchId;
-    return BlocListener<BranchSelectorCubit, BranchSelectorState>(
-      bloc: sl<BranchSelectorCubit>(),
-      listenWhen: (previous, current) =>
-          previous.selectedBranchId != current.selectedBranchId &&
-          current.isInitialized,
-      listener: (context, branchState) {
-        context.read<DashboardCubit>().loadDashboard(
-              branchId: branchState.selectedBranchId,
-            );
-      },
-      child: BlocProvider(
-        create: (_) => sl<DashboardCubit>()
-          ..loadDashboard(branchId: branchId),
+    // The provider must sit above the listener: the listener reads the cubit
+    // from its own context, which only sees providers above it.
+    return BlocProvider(
+      create: (_) => sl<DashboardCubit>()
+        ..loadDashboard(branchId: branchId),
+      child: BlocListener<BranchSelectorCubit, BranchSelectorState>(
+        bloc: sl<BranchSelectorCubit>(),
+        listenWhen: (previous, current) =>
+            previous.selectedBranchId != current.selectedBranchId &&
+            current.isInitialized,
+        listener: (context, branchState) {
+          context.read<DashboardCubit>().loadDashboard(
+                branchId: branchState.selectedBranchId,
+              );
+        },
         child: const _DashboardView(),
       ),
     );

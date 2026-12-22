@@ -32,6 +32,22 @@ class WindowsAppWindowService implements AppWindowService {
   }
 }
 
+/// Browser: there is no window, but the tab has a title. Flutter web maps the
+/// application-switcher description onto `document.title`.
+class WebAppWindowService implements AppWindowService {
+  const WebAppWindowService({AppBrand Function()? brand}) : _brand = brand;
+
+  final AppBrand Function()? _brand;
+
+  @override
+  Future<void> setTitle([String? title]) async {
+    final label = title ?? (_brand ?? () => AppBrand.current)().appName;
+    await SystemChrome.setApplicationSwitcherDescription(
+      ApplicationSwitcherDescription(label: label),
+    );
+  }
+}
+
 /// For platforms without a window title (mobile) and for tests.
 class NoopAppWindowService implements AppWindowService {
   const NoopAppWindowService();

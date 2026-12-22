@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:frantend/core/identity/id_generator.dart';
 import 'package:frantend/core/platform/secure_key_store.dart';
 
@@ -55,6 +56,8 @@ class DeviceIdentity {
       _store.write(deviceNameKey, name.trim());
 
   static String _defaultHostName() {
+    // A browser has no host name; this is what the Devices screen will list.
+    if (kIsWeb) return 'Web browser';
     try {
       final host = Platform.localHostname.trim();
       return host.isEmpty ? 'unknown-device' : host;

@@ -1,9 +1,9 @@
 import 'package:frantend/features/products/presentation/widgets/product_tax_card.dart';
+import 'package:frantend/shared/widgets/picked_image.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/settings/data/models/tax_rate_model.dart';
 import 'package:frantend/features/settings/domain/usecases/settings_usecases.dart';
 import 'package:frantend/shared/widgets/sync/offline_aware.dart';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -815,7 +815,7 @@ class _ImageUpload extends StatelessWidget {
                         BorderRadius.circular(AppDimensions.radiusMd),
                     child: previewUrl != null && previewUrl.startsWith('http')
                         ? Image.network(previewUrl, fit: BoxFit.contain)
-                        : Image.file(File(localPath!), fit: BoxFit.contain),
+                        : PickedImage(localPath!, fit: BoxFit.contain),
                   )
                 else
                   Column(
