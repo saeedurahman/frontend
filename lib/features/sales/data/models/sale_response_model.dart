@@ -112,6 +112,8 @@ abstract class SaleResponseModel with _$SaleResponseModel {
     @Default([]) List<SaleLineModel> lines,
     @Default([]) List<SalePaymentModel> payments,
     @JsonKey(name: 'offline') @Default(false) bool offline,
+    // Read from the pulled `sale_summary`: what was returned is not known.
+    @JsonKey(name: 'from_summary') @Default(false) bool fromSummary,
   }) = _SaleResponseModel;
 
   factory SaleResponseModel.fromJson(Map<String, dynamic> json) =>

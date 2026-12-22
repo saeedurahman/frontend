@@ -2,7 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:frantend/core/constants/api_constants.dart';
 import 'package:frantend/core/network/dio_client.dart';
 import 'package:frantend/features/cash_register/data/models/cash_register_model.dart';
+import 'package:frantend/features/cash_register/data/models/own_shift.dart';
 import 'package:frantend/features/cash_register/data/models/register_shift_model.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
 import 'package:frantend/features/cash_register/data/models/shift_summary_model.dart';
 import 'package:injectable/injectable.dart';
 
@@ -33,6 +35,19 @@ abstract class CashRegisterRemoteDataSource {
   });
 
   Future<RegisterShiftModel> getShiftById(String shiftId);
+
+  /// The caller's open shift with the server's figures; null when none.
+  Future<OwnShift?> getMyActiveShiftSummary();
+
+  /// The caller's closed shifts with their figures, last closed first.
+  Future<List<OwnShift>> getMyClosedShifts({int limit = 10});
+
+  /// `POST /shifts/{id}/cash-movement`. The app itself queues
+  /// `cash_movement.create`, which works offline too.
+  Future<ShiftCashMovement> addCashMovement(
+    String shiftId,
+    Map<String, dynamic> body,
+  );
 }
 
 @LazySingleton(as: CashRegisterRemoteDataSource)
@@ -88,6 +103,23 @@ class CashRegisterRemoteDataSourceImpl
       if (e.response?.statusCode == 404) return null;
       rethrow;
     }
+  }
+
+  @override
+  Future<OwnShift?> getMyActiveShiftSummary() async {
+    final response = await _dio.get<dynamic>(ApiConstants.shiftsMyActive);
+    final data = response.data;
+    if (data is! Map || data['summary'] is! Map) return null;
+    return OwnShift.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  @override
+  Future<List<OwnShift>> getMyClosedShifts({int limit = 10}) async {
+    final response = await _dio.get<dynamic>(
+      ApiConstants.shiftsMyClosed,
+      queryParameters: {'limit': limit},
+    );
+    return _toModelList(response.data, OwnShift.fromJson);
   }
 
   @override
@@ -148,6 +180,26 @@ class CashRegisterRemoteDataSourceImpl
       ApiConstants.shiftById(shiftId),
     );
     return RegisterShiftModel.fromJson(response.data ?? const {});
+  }
+
+  @override
+  Future<ShiftCashMovement> addCashMovement(
+    String shiftId,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      ApiConstants.shiftCashMovement(shiftId),
+      data: body,
+    );
+    final data = response.data ?? const <String, dynamic>{};
+    return ShiftCashMovement.fromJson({
+      'id': data['id'],
+      'type': data['tx_type'] ?? body['tx_type'],
+      'amount': data['amount'] ?? body['amount'],
+      'source': 'manual',
+      'notes': data['notes'] ?? body['notes'],
+      'time': data['transacted_at'],
+    });
   }
 
   List<T> _toModelList<T>(

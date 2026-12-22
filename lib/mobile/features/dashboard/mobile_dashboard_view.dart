@@ -173,10 +173,10 @@ class _MobileDashboardViewState extends State<MobileDashboardView> {
     final showKhata = widget.access.can(Perm.khataView);
     final showInventory = widget.access.can(Perm.inventoryView);
 
-    final receivable =
-        data.khata?.receivable.toDouble() ?? summary.pendingCustomerReceivables;
-    final payable =
-        data.khata?.payable.toDouble() ?? summary.pendingSupplierPayables;
+    final showExpenses = widget.access.canAny(const [
+      Perm.expensesView,
+      Perm.reportsFinancial,
+    ]);
 
     return [
       if (state.isOffline && state.asOf != null)
@@ -199,7 +199,11 @@ class _MobileDashboardViewState extends State<MobileDashboardView> {
             AppDesignSpacing.screenHorizontal,
             0,
           ),
-          child: _HeroSalesCard(state: state, summary: summary),
+          child: _HeroSalesCard(
+            state: state,
+            summary: summary,
+            showExpenses: showExpenses,
+          ),
         ),
       ),
       if (showCashInHand || showProfit)
@@ -218,7 +222,6 @@ class _MobileDashboardViewState extends State<MobileDashboardView> {
               openShifts: summary.openShifts,
               profit: state.headlineProfit,
               marginPct: state.headlineMarginPct,
-              range: state.range,
             ),
           ),
         ),
@@ -232,8 +235,8 @@ class _MobileDashboardViewState extends State<MobileDashboardView> {
               0,
             ),
             child: _KhataCardsRow(
-              receivable: receivable,
-              payable: payable,
+              receivable: summary.pendingCustomerReceivables,
+              payable: summary.pendingSupplierPayables,
               onOpenKhata: widget.onOpenKhata,
             ),
           ),
@@ -290,6 +293,7 @@ class _MobileDashboardViewState extends State<MobileDashboardView> {
             ),
             child: _InventoryAlertsCard(
               insights: data.inventoryInsights,
+              outOfStockCount: summary.outOfStockCount,
               expiry: state.expiryReport,
             ),
           ),
@@ -575,19 +579,28 @@ class _OfflineAsOfBanner extends StatelessWidget {
 }
 
 class _HeroSalesCard extends StatelessWidget {
-  const _HeroSalesCard({required this.state, required this.summary});
+  const _HeroSalesCard({
+    required this.state,
+    required this.summary,
+    required this.showExpenses,
+  });
 
   final MobileDashboardState state;
   final DashboardSummaryModel summary;
+  final bool showExpenses;
 
   @override
   Widget build(BuildContext context) {
     final title = switch (state.range) {
-      MobileDashboardRange.today => "Today's sales",
-      MobileDashboardRange.week => 'This week sales',
-      MobileDashboardRange.month => 'This month sales',
-      MobileDashboardRange.custom => 'Period sales',
+      MobileDashboardRange.today => "Today's gross sales",
+      MobileDashboardRange.week => 'Gross sales · week',
+      MobileDashboardRange.month => 'Gross sales · month',
+      MobileDashboardRange.custom => 'Gross sales · period',
     };
+    final returns = state.periodReturns;
+    final secondary = AppDesignTypography.bodySm.tnum.copyWith(
+      color: AppDesignColors.textSecondary,
+    );
     final pct = summary.revenueVsYesterdayPct;
     final positive = pct >= 0;
     return Container(
@@ -643,10 +656,22 @@ class _HeroSalesCard extends StatelessWidget {
           const SizedBox(height: AppDesignSpacing.xs),
           Text(
             '${state.headlineTransactions} sales · Avg ${formatPKR(state.headlineAvgOrder, hideZeroDecimals: true)}',
-            style: AppDesignTypography.bodySm.tnum.copyWith(
-              color: AppDesignColors.textSecondary,
-            ),
+            style: secondary,
           ),
+          if (returns > 0) ...[
+            const SizedBox(height: AppDesignSpacing.xs),
+            Text(
+              'Returns ${formatPKR(returns, hideZeroDecimals: true)} · Net sales ${formatPKR(state.periodNetRevenue, hideZeroDecimals: true)}',
+              style: secondary,
+            ),
+          ],
+          if (showExpenses && state.range == MobileDashboardRange.today) ...[
+            const SizedBox(height: AppDesignSpacing.xs),
+            Text(
+              'Expenses today ${formatPKR(summary.todayExpenses, hideZeroDecimals: true)}',
+              style: secondary,
+            ),
+          ],
         ],
       ),
     );
@@ -661,7 +686,6 @@ class _CashAndProfitRow extends StatelessWidget {
     required this.openShifts,
     required this.profit,
     required this.marginPct,
-    required this.range,
   });
 
   final bool showCashInHand;
@@ -670,13 +694,9 @@ class _CashAndProfitRow extends StatelessWidget {
   final int openShifts;
   final double profit;
   final double marginPct;
-  final MobileDashboardRange range;
 
   @override
   Widget build(BuildContext context) {
-    final profitTitle = range == MobileDashboardRange.today
-        ? "Today's profit"
-        : 'Gross profit';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -687,9 +707,11 @@ class _CashAndProfitRow extends StatelessWidget {
               iconColor: AppDesignColors.info,
               title: 'Cash in hand',
               value: formatPKR(cashInHand, hideZeroDecimals: true),
-              subtitle: openShifts > 0
-                  ? '$openShifts shift open'
-                  : 'No open shift',
+              subtitle: switch (openShifts) {
+                0 => 'No open shift',
+                1 => '1 shift open',
+                _ => '$openShifts shifts open',
+              },
             ),
           ),
         if (showCashInHand && showProfit)
@@ -699,7 +721,7 @@ class _CashAndProfitRow extends StatelessWidget {
             child: _MetricTileCard(
               icon: AppIcons.navDashboard,
               iconColor: AppDesignColors.primary,
-              title: profitTitle,
+              title: 'Gross profit',
               value: formatPKR(profit, hideZeroDecimals: true),
               subtitle: 'Margin ${marginPct.toStringAsFixed(1)}%',
             ),
@@ -741,12 +763,16 @@ class _MetricTileCard extends StatelessWidget {
               AppIcon(icon, size: 16, color: iconColor),
               const SizedBox(width: AppDesignSpacing.xs),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppDesignTypography.labelMd.copyWith(
-                    color: AppDesignColors.textSecondary,
+                // Shrinks a little at large text instead of cutting the name
+                // of the figure ("Cash in ha…"); both tiles keep one height.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    style: AppDesignTypography.labelMd.copyWith(
+                      color: AppDesignColors.textSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -1168,9 +1194,14 @@ class _TopProductRow extends StatelessWidget {
 }
 
 class _InventoryAlertsCard extends StatelessWidget {
-  const _InventoryAlertsCard({required this.insights, this.expiry});
+  const _InventoryAlertsCard({
+    required this.insights,
+    required this.outOfStockCount,
+    this.expiry,
+  });
 
   final InventoryInsightsModel insights;
+  final int outOfStockCount;
   final ExpiryReport? expiry;
 
   @override
@@ -1179,7 +1210,7 @@ class _InventoryAlertsCard extends StatelessWidget {
     final nearExpiryCount = expiry?.nearExpiry.length ?? 0;
     final allClear =
         insights.lowStockCount == 0 &&
-        insights.outOfStockCount == 0 &&
+        outOfStockCount == 0 &&
         expiredCount == 0 &&
         nearExpiryCount == 0;
 
@@ -1214,7 +1245,7 @@ class _InventoryAlertsCard extends StatelessWidget {
                 ),
                 _AlertBadge(
                   label: 'Out of stock',
-                  count: insights.outOfStockCount,
+                  count: outOfStockCount,
                   color: AppDesignColors.udhaar,
                   tint: AppDesignColors.udhaarTint,
                 ),

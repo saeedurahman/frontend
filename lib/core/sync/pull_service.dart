@@ -90,6 +90,7 @@ class PullService {
         final PullPage page;
         try {
           page = await _api.pull(since: cursor, limit: _config.pageLimit);
+          await _store.noteServerTime(page.serverTime);
         } on InvalidCursorException {
           if (resyncs++ >= 1) rethrow;
           onWork?.call();
@@ -186,6 +187,7 @@ class PullService {
       final SnapshotPage page;
       try {
         page = await _api.snapshot(pageToken: token, limit: _config.pageLimit);
+        await _store.noteServerTime(page.serverTime);
       } on InvalidCursorException {
         // The saved place no longer counts (the permissions changed halfway,
         // for example): start the download again, once.

@@ -65,6 +65,16 @@ class ProcessReturnCubit extends Cubit<ProcessReturnState> {
         );
       },
       (sale) async {
+        // A pulled summary does not say what was already returned.
+        if (sale.fromSummary) {
+          emit(
+            state.copyWith(
+              isLoading: false,
+              error: 'Returning items of this sale needs the internet.',
+            ),
+          );
+          return;
+        }
         if (!SaleStatus.canReturn(sale.saleStatus)) {
           emit(
             state.copyWith(

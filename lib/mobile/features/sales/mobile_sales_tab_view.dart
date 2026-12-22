@@ -21,6 +21,7 @@ import 'package:frantend/mobile/features/pos/mobile_receipt_preview_sheet.dart';
 import 'package:frantend/mobile/features/sales/mobile_sale_detail_page.dart';
 import 'package:frantend/mobile/features/sales/mobile_sale_status.dart';
 import 'package:frantend/mobile/features/sales/mobile_sales_controller.dart';
+import 'package:frantend/features/sales/presentation/utils/sale_line_display.dart';
 import 'package:frantend/mobile/widgets/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -707,70 +708,25 @@ class _SaleHistoryRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppDesignRadii.card),
             border: Border.all(color: AppDesignColors.borderSubtle),
           ),
-          child: Row(
+          // The number has the line to itself and the total only: it is read
+          // out to find a sale, so it is shrunk before it is ever cut.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            item.saleNumber,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppDesignTypography.titleMd.tnum,
-                          ),
-                        ),
-                        const SizedBox(width: AppDesignSpacing.xs),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDesignSpacing.sm,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusTint,
-                            borderRadius: BorderRadius.circular(
-                              AppDesignRadii.pill,
-                            ),
-                          ),
-                          child: Text(
-                            statusLabel,
-                            style: AppDesignTypography.labelSm.copyWith(
-                              color: statusColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppDesignSpacing.xs),
-                    Text(
-                      '${item.customerName ?? 'Walk-in customer'}'
-                      '${item.cashierName != null && item.cashierName!.isNotEmpty ? ' · ${item.cashierName}' : ''}'
-                      '${timeLabel.isNotEmpty ? ' · $timeLabel' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppDesignTypography.bodySm,
-                    ),
-                    if (item.paymentMethods.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        item.paymentMethods.join(', ').toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppDesignTypography.labelSm.copyWith(
-                          color: AppDesignColors.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppDesignSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              Row(
                 children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        item.saleNumber,
+                        maxLines: 1,
+                        style: AppDesignTypography.titleMd.tnum,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppDesignSpacing.sm),
                   Text(
                     formatPKR(total, hideZeroDecimals: true),
                     style: AppDesignTypography.currencyRow.copyWith(
@@ -782,13 +738,63 @@ class _SaleHistoryRow extends StatelessWidget {
                           : null,
                     ),
                   ),
-                  if (due > Decimal.zero)
+                ],
+              ),
+              const SizedBox(height: AppDesignSpacing.xs),
+              if (item.productNames.isNotEmpty)
+                Text(
+                  SaleLineDisplay.summaryFromNames(item.productNames),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppDesignTypography.bodyMd,
+                ),
+              Text(
+                '${item.customerName ?? 'Walk-in customer'}'
+                '${item.cashierName != null && item.cashierName!.isNotEmpty ? ' · ${item.cashierName}' : ''}'
+                '${timeLabel.isNotEmpty ? ' · $timeLabel' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppDesignTypography.bodySm,
+              ),
+              const SizedBox(height: AppDesignSpacing.xs),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDesignSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusTint,
+                      borderRadius: BorderRadius.circular(AppDesignRadii.pill),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      style: AppDesignTypography.labelSm.copyWith(
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppDesignSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      item.paymentMethods.join(', ').toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppDesignTypography.labelSm.copyWith(
+                        color: AppDesignColors.textTertiary,
+                      ),
+                    ),
+                  ),
+                  if (due > Decimal.zero) ...[
+                    const SizedBox(width: AppDesignSpacing.sm),
                     Text(
                       'Due ${formatPKR(due, hideZeroDecimals: true)}',
                       style: AppDesignTypography.labelSm.tnum.copyWith(
                         color: AppDesignColors.udhaar,
                       ),
                     ),
+                  ],
                 ],
               ),
             ],

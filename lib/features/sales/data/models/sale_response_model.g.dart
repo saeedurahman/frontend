@@ -156,6 +156,7 @@ _SaleResponseModel _$SaleResponseModelFromJson(Map<String, dynamic> json) =>
               .toList() ??
           const [],
       offline: json['offline'] as bool? ?? false,
+      fromSummary: json['from_summary'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$SaleResponseModelToJson(_SaleResponseModel instance) =>
@@ -189,4 +190,5 @@ Map<String, dynamic> _$SaleResponseModelToJson(_SaleResponseModel instance) =>
       'lines': instance.lines,
       'payments': instance.payments,
       'offline': instance.offline,
+      'from_summary': instance.fromSummary,
     };

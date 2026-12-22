@@ -105,7 +105,7 @@ class LocalHistory {
       if (badge == SaleSyncBadge.none && byId.containsKey(id)) continue;
       if (branchId != null && row['branch_id'] != branchId) continue;
       if (customerId != null && row['customer_id'] != customerId) continue;
-      byId[id] = _Row(_fromLocal(row), badge);
+      byId[id] = _Row(_fromLocal(await named(row)), badge);
     }
 
     final rows = byId.values.where((r) {
@@ -149,9 +149,67 @@ class LocalHistory {
       if (branchId != null && row['branch_id'] != branchId) continue;
       if (customerId != null && row['customer_id'] != customerId) continue;
       SaleSyncBadges.set('${row['id']}', badge);
-      out.add(SaleListItemModel.fromJson(_fromLocal(row)));
+      out.add(SaleListItemModel.fromJson(_fromLocal(await named(row))));
     }
     return out;
+  }
+
+  /// The product names of one sale as the device knows it (its own record or
+  /// the pulled summary); empty when it holds neither.
+  Future<List<String>> namesFor(String saleId) async {
+    final summary = await _store.entity('sale_summary', saleId);
+    if (summary != null) {
+      final names = _summaryNames(summary);
+      if (names.isNotEmpty) return names;
+    }
+    final own = await _store.sale(saleId);
+    return own == null
+        ? const []
+        : _lineNames(jsonDecode('${(await named(own))['lines']}') as List);
+  }
+
+  /// A `local_sales` row with its lines named properly. Sales saved by an
+  /// earlier build kept the variation name ("Default") as the product name
+  /// too: the catalog on the device says which product it was.
+  Future<Map<String, Object?>> named(Map<String, Object?> row) async {
+    final lines = jsonDecode('${row['lines']}') as List;
+    var changed = false;
+    for (final line in lines) {
+      if (line is! Map) continue;
+      if (line['variation_name'] == 'Default') {
+        line['variation_name'] = null;
+        changed = true;
+      }
+      if (line['product_name'] == 'Default') {
+        final product = await _store.entity('product', '${line['product_id']}');
+        line['product_name'] = product?['name'];
+        changed = true;
+      }
+    }
+    return changed ? {...row, 'lines': jsonEncode(lines)} : row;
+  }
+
+  /// "Shirt (Large)" or just "Rice 5kg", each once, in line order.
+  static List<String> _lineNames(List<dynamic> lines) {
+    final names = <String>[];
+    for (final line in lines) {
+      if (line is! Map) continue;
+      final product = '${line['product_name'] ?? ''}'.trim();
+      if (product.isEmpty) continue;
+      final variation = '${line['variation_name'] ?? ''}'.trim();
+      final name = variation.isEmpty || variation == 'Default'
+          ? product
+          : '$product ($variation)';
+      if (!names.contains(name)) names.add(name);
+    }
+    return names;
+  }
+
+  /// Every line's name; an older summary carries only the first few.
+  static List<String> _summaryNames(Map<String, dynamic> s) {
+    final fromLines = _lineNames(s['lines'] as List? ?? const []);
+    if (fromLines.isNotEmpty) return fromLines;
+    return [for (final n in s['product_names'] as List? ?? const []) '$n'];
   }
 
   static bool _matches(Map<String, dynamic> item, String q) {
@@ -195,8 +253,8 @@ class LocalHistory {
       'balance_due': (total - paid).toStringAsFixed(2),
       'customer_name': s['customer_name'] ?? customer?['name'],
       'cashier_name': s['cashier_name'],
-      'item_count': s['item_count'],
-      'product_names': <String>[],
+      'item_count': s['item_count'] ?? (s['lines'] as List?)?.length,
+      'product_names': _summaryNames(s),
       'payment_methods': methods,
     };
   }
@@ -204,11 +262,7 @@ class LocalHistory {
   static Map<String, dynamic> _fromLocal(Map<String, Object?> row) {
     final lines = jsonDecode('${row['lines']}') as List;
     final payments = jsonDecode('${row['payments']}') as List;
-    final names = <String>[];
-    for (final l in lines) {
-      final n = l is Map ? '${l['product_name'] ?? ''}'.trim() : '';
-      if (n.isNotEmpty && !names.contains(n)) names.add(n);
-    }
+    final names = _lineNames(lines);
     final methods = <String>[];
     for (final p in payments) {
       final m = p is Map ? '${p['payment_method']}' : '';

@@ -3,6 +3,7 @@ import 'package:frantend/core/constants/app_colors.dart';
 import 'package:frantend/features/khata/domain/payment_source.dart';
 
 IconData paymentSourceIcon(PaymentSource source) => switch (source) {
+      PaymentSource.outsideTill => Icons.payments_outlined,
       PaymentSource.drawer => Icons.point_of_sale_outlined,
       PaymentSource.ownerPocket => Icons.account_balance_wallet_outlined,
       PaymentSource.bank => Icons.account_balance_outlined,

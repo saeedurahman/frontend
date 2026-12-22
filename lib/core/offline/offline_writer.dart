@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:frantend/core/tax/tax_settings.dart';
 import 'package:frantend/core/identity/id_generator.dart';
+import 'package:frantend/core/offline/pending_records.dart';
 import 'package:frantend/core/offline/sale_line_modifiers.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/features/pos/domain/utils/pricing_engine.dart';
 import 'package:frantend/features/suppliers/domain/supplier_text.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
 
 /// Drawer money was recorded with no open shift on this device.
 class NoOpenShiftException implements Exception {
@@ -46,7 +48,14 @@ class OfflineWriter {
   final Future<String> Function() _deviceId;
   final Future<ActingUser?> Function() _actingUser;
 
-  String _occurredAt() => _store.now().toUtc().toIso8601String();
+  /// When an action happened, on the server's clock (`occurred_at`). Never
+  /// before [notBefore]: nothing happens in a shift before it opened.
+  Future<String> _occurredAt({Object? notBefore}) async {
+    var at = _store.now().toUtc().add(await _store.clockOffset());
+    final floor = DateTime.tryParse('${notBefore ?? ''}')?.toUtc();
+    if (floor != null && at.isBefore(floor)) at = floor;
+    return at.toIso8601String();
+  }
 
   /// `C1-0042`: the register code the server gave this device + a per-device
   /// counter (optionally behind the business `receipt.number_prefix`).
@@ -199,13 +208,14 @@ class OfflineWriter {
       };
       lines.add(line);
       final pid = '${l['product_id']}';
+      final variation =
+          l['variation_id'] == null ? null : names['$pid:${l['variation_id']}'];
       localLines.add({
         ...line,
         'line_total': DecimalUtils.format(calc.lineTotal),
-        'product_name': names[l['variation_id'] == null ? pid : '$pid:${l['variation_id']}'] ??
-            names[pid],
-        'variation_name':
-            l['variation_id'] == null ? null : names['$pid:${l['variation_id']}'],
+        'product_name': names[pid],
+        // As the server names it: the `Default` variation is never shown.
+        'variation_name': variation == 'Default' ? null : variation,
       });
     }
     final totals = PricingEngine.totalsOf(amounts, roundingMode: tax.roundingMode);
@@ -233,7 +243,7 @@ class OfflineWriter {
     final customerId = body['customer_id'] as String?;
     final customer =
         customerId == null ? null : await _store.entity('customer', customerId);
-    final occurredAt = _occurredAt();
+    final occurredAt = await _occurredAt();
     final opId = _ids.opId();
 
     final payload = <String, dynamic>{
@@ -312,7 +322,7 @@ class OfflineWriter {
   Future<Map<String, dynamic>> createCustomer(Map<String, dynamic> body) async {
     final user = await _user();
     final id = _ids.customerId();
-    final nowIso = _occurredAt();
+    final nowIso = await _occurredAt();
     final payload = <String, dynamic>{
       'id': id,
       'name': '${body['name']}',
@@ -377,7 +387,7 @@ class OfflineWriter {
         opId: _ids.opId(),
         type: OpTypes.customerPayment,
         payload: payload,
-        occurredAt: _occurredAt(),
+        occurredAt: await _occurredAt(),
         dependsOn: deps,
         entity: 'customer',
         entityId: customerId,
@@ -396,7 +406,7 @@ class OfflineWriter {
   Future<Map<String, dynamic>> createSupplier(Map<String, dynamic> body) async {
     final user = await _user();
     final id = _ids.newId();
-    final occurredAt = _occurredAt();
+    final occurredAt = await _occurredAt();
     final fields = SupplierRules.fields(body)
       ..removeWhere((_, value) => value == '');
     final problems = SupplierRules.problems({'name': '', ...fields});
@@ -441,7 +451,7 @@ class OfflineWriter {
     String id,
     Map<String, dynamic> body,
   ) async {
-    final occurredAt = _occurredAt();
+    final occurredAt = await _occurredAt();
     final asked = SupplierRules.fields(body);
     return _store.transaction(() async {
       final current = await _store.entity('supplier', id);
@@ -543,7 +553,7 @@ class OfflineWriter {
     final ledgerId = id ?? _ids.newId();
     final supplierId = '${body['supplier_id']}';
     final source = '${body['payment_source']}';
-    final occurredAt = _occurredAt();
+    final occurredAt = await _occurredAt();
     String? text(String key) {
       final value = body[key]?.toString().trim();
       return value == null || value.isEmpty ? null : value;
@@ -619,7 +629,7 @@ class OfflineWriter {
     final payload = <String, dynamic>{...body, 'id': id};
     final partyType = '${body['party_type']}';
     final partyId = '${body['party_id']}';
-    final occurredAt = _occurredAt();
+    final occurredAt = await _occurredAt();
     final row = <String, dynamic>{
       ...payload,
       'created_at': occurredAt,
@@ -649,12 +659,34 @@ class OfflineWriter {
 
   // ── expenses ─────────────────────────────────────────────────────────
 
-  /// Returns the id of the queued op (the only id the expense has until the
-  /// server gives it one).
+  /// Saves an expense locally and queues `expense.create` under an id chosen
+  /// here (or given in [body]), so the server's row can be matched to it.
+  /// Returns the id of the queued op.
+  ///
+  /// With `payment_source` and no `payments` the whole amount and tax are paid
+  /// from that source. Cash from the drawer needs `shift_id`: an open shift,
+  /// whose branch the expense takes.
   Future<String> createExpense(Map<String, dynamic> body) async {
+    final user = await _user();
     final opId = _ids.opId();
+    final id = body['id']?.toString() ?? _ids.newId();
+    final source = body['payment_source']?.toString();
+    final shiftId = body['shift_id']?.toString();
+    if (source == 'drawer' && shiftId == null) {
+      throw const NoOpenShiftException();
+    }
     final supplierId = body['supplier_id']?.toString();
     await _store.transaction(() async {
+      for (final o in await _store.ops()) {
+        if (o.type == OpTypes.expenseCreate && o.entityId == id) return;
+      }
+      final shift = shiftId == null ? null : await _store.shift(shiftId);
+      if (shift != null && shift['status'] != 'open') {
+        throw const NoOpenShiftException();
+      }
+      // Nothing happens in a shift before it opened.
+      final at = await _occurredAt(notBefore: shift?['opened_at']);
+      final payload = <String, dynamic>{...body, 'id': id};
       final deps = <String>[
         if (supplierId != null)
           ?await _pendingCreator(
@@ -662,13 +694,56 @@ class OfflineWriter {
             'supplier',
             supplierId,
           ),
+        ?await _pendingShiftOpen(shiftId),
       ];
+      final total = DecimalUtils.add(
+        DecimalUtils.parse('${payload['amount']}'),
+        DecimalUtils.parse('${payload['tax_amount'] ?? '0'}'),
+      );
+      var payments = [
+        for (final p in payload['payments'] as List? ?? const [])
+          Map<String, dynamic>.from(p as Map),
+      ];
+      if (payments.isEmpty && source != null) {
+        payments = [
+          {
+            'payment_source': source,
+            'amount': DecimalUtils.format(total),
+            'register_shift_id': shiftId,
+          },
+        ];
+      }
+      var paid = Decimal.zero;
+      for (final p in payments) {
+        paid += DecimalUtils.parse('${p['amount']}');
+      }
+      await _store.putEntity('expense', id, {
+        'id': id,
+        'business_id': user.businessId,
+        'branch_id': payload['branch_id'],
+        'expense_category_id': payload['expense_category_id'],
+        'supplier_id': supplierId,
+        'expense_number': PendingRecords.waiting,
+        'description': payload['description'],
+        'expense_date': payload['expense_date'],
+        'amount': payload['amount'],
+        'tax_amount': payload['tax_amount'] ?? '0',
+        'payment_source': source,
+        'register_shift_id': shiftId,
+        'paid_amount': DecimalUtils.format(paid),
+        'payments': payments,
+        'created_at': at,
+        'created_by': user.id,
+        SyncStore.localRowKey: true,
+      });
       await _store.enqueue(
         opId: opId,
         type: OpTypes.expenseCreate,
-        payload: Map<String, dynamic>.from(body)..remove('id'),
-        occurredAt: _occurredAt(),
+        payload: payload,
+        occurredAt: at,
         dependsOn: deps,
+        entity: 'expense',
+        entityId: id,
       );
     });
     return opId;
@@ -686,7 +761,7 @@ class OfflineWriter {
   }) async {
     final user = await _user();
     final id = _ids.shiftId();
-    final at = _occurredAt();
+    final at = await _occurredAt();
     final opId = _ids.opId();
     return _store.transaction(() async {
       await _store.upsertShift({
@@ -722,7 +797,9 @@ class OfflineWriter {
     required Decimal actualCash,
     String? notes,
   }) async {
-    final at = _occurredAt();
+    final at = await _occurredAt(
+      notBefore: (await _store.shift(shiftId))?['opened_at'],
+    );
     final opId = _ids.opId();
     await _store.transaction(() async {
       final deps = <String>[?await _pendingShiftOpen(shiftId)];
@@ -743,6 +820,47 @@ class OfflineWriter {
         },
         occurredAt: at,
         dependsOn: deps,
+      );
+    });
+  }
+
+  /// Cash put into or taken out of the drawer by hand: queued as
+  /// `cash_movement.create` under an id chosen here, so the server's row can
+  /// be matched to it. [openedAt] is given for a shift not held on the device.
+  Future<ShiftCashMovement> addCashMovement({
+    required String shiftId,
+    required bool cashIn,
+    required Decimal amount,
+    required String reason,
+    String? openedAt,
+  }) async {
+    final id = _ids.newId();
+    final type = cashIn ? 'cash_in' : 'cash_out';
+    final value = DecimalUtils.format(amount);
+    return _store.transaction(() async {
+      final at = await _occurredAt(
+        notBefore: (await _store.shift(shiftId))?['opened_at'] ?? openedAt,
+      );
+      await _store.enqueue(
+        opId: _ids.opId(),
+        type: OpTypes.cashMovementCreate,
+        payload: {
+          'id': id,
+          'shift_id': shiftId,
+          'tx_type': type,
+          'amount': value,
+          if (reason.isNotEmpty) 'notes': reason,
+        },
+        occurredAt: at,
+        dependsOn: [?await _pendingShiftOpen(shiftId)],
+      );
+      return ShiftCashMovement(
+        id: id,
+        type: type,
+        amount: value,
+        source: 'manual',
+        notes: reason,
+        time: at,
       );
     });
   }
@@ -768,7 +886,7 @@ class OfflineWriter {
         opId: _ids.opId(),
         type: OpTypes.returnCreate,
         payload: Map<String, dynamic>.from(body)..remove('id'),
-        occurredAt: _occurredAt(),
+        occurredAt: await _occurredAt(),
         dependsOn: deps,
       );
     });
@@ -790,7 +908,7 @@ class OfflineWriter {
         opId: _ids.opId(),
         type: OpTypes.saleVoid,
         payload: {'sale_id': saleId, if (reason != null) 'reason': reason},
-        occurredAt: _occurredAt(),
+        occurredAt: await _occurredAt(),
         entity: 'sale',
         entityId: saleId,
       );

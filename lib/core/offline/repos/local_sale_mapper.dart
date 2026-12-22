@@ -62,9 +62,10 @@ abstract final class LocalSaleMapper {
     return out;
   }
 
-  /// A recent sale the server delivered as a `sale_summary` (no lines): what
-  /// the sale screen can show without the network. `lines` stays empty; the
-  /// screen says that full details need the server.
+  /// A recent sale the server delivered as a `sale_summary`: what the sale
+  /// screen can show without the network. Its `lines` name every item; cost,
+  /// returns and batches stay on the server. (A summary received before the
+  /// server sent lines has none, and the screen says so.)
   static SaleResponseModel fromSummary(
     Map<String, dynamic> s, {
     Map<String, dynamic>? customer,
@@ -95,6 +96,10 @@ abstract final class LocalSaleMapper {
       'total_tax': totals['tax'],
       'total_amount': total,
       'total_paid': paid.toStringAsFixed(2),
+      'rounding_amount': s['rounding_amount'] ?? '0',
+      'tax_inclusive': s['tax_inclusive'] == true,
+      'tax_rounding_mode': s['tax_rounding_mode'] ?? 'none',
+      'tax_label': s['tax_label'],
       'sold_at': s['sold_at'],
       'created_at': s['created_at'] ?? s['sold_at'],
       if (cust != null && cust['name'] != null)
@@ -104,7 +109,11 @@ abstract final class LocalSaleMapper {
           'name': cust['name'],
           if (cust['phone'] != null) 'phone': cust['phone'],
         },
-      'lines': const [],
+      'lines': [
+        for (final line in (s['lines'] as List? ?? const []))
+          Map<String, dynamic>.from(line as Map),
+      ],
+      'from_summary': true,
       'payments': [
         for (var i = 0; i < payments.length; i++)
           {...payments[i], 'id': '${s['id']}:$i'},

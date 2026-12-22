@@ -92,6 +92,7 @@ class _FakeDashboardRemote implements DashboardRemoteDataSource {
   Future<List<SalesTrendPointModel>> getSalesTrend({
     required DateTime dateFrom,
     required DateTime dateTo,
+    String? branchId,
   }) async => const [
     SalesTrendPointModel(label: '2026-11-25', revenue: 31000, profit: 7200),
     SalesTrendPointModel(label: '2026-12-01', revenue: 48500, profit: 11200),
@@ -102,6 +103,7 @@ class _FakeDashboardRemote implements DashboardRemoteDataSource {
     required DateTime dateFrom,
     required DateTime dateTo,
     int limit = 5,
+    String? branchId,
   }) async => const [
     TopProductModel(name: 'Panadol 500mg', unitsSold: 120, revenue: 36000),
   ];
@@ -111,9 +113,14 @@ class _FakeDashboardRemote implements DashboardRemoteDataSource {
 }
 
 class _FakeReportsRemote implements ReportsRemoteDataSource {
+  _FakeReportsRemote({this.returns = '0', this.net = '273150'});
+
+  final String returns;
+  final String net;
+
   @override
   Future<SalesSummaryModel> getSalesSummary(DateRangeQuery q) async =>
-      const SalesSummaryModel(
+      SalesSummaryModel(
         periodStart: '2026-11-25',
         periodEnd: '2026-12-01',
         totalRevenue: '273150',
@@ -124,8 +131,8 @@ class _FakeReportsRemote implements ReportsRemoteDataSource {
         avgOrderValue: '1924',
         totalDiscount: '0',
         totalTax: '0',
-        totalReturns: '0',
-        netRevenue: '273150',
+        totalReturns: returns,
+        netRevenue: net,
       );
 
   @override
@@ -155,11 +162,12 @@ Widget _wrap(
 MobileDashboardCubit _makeCubit({
   _FakeProbe? probe,
   UserAccess? access,
+  ReportsRemoteDataSource? reports,
 }) {
   return MobileDashboardCubit(
     getDashboardSummary: GetDashboardSummaryUseCase(_FakeDashboardRepo()),
     dashboardRemote: _FakeDashboardRemote(),
-    reportsRemote: _FakeReportsRemote(),
+    reportsRemote: reports ?? _FakeReportsRemote(),
     loadExpiryReport: ({required int withinDays, String? branchId}) async =>
         const ExpiryReport(
           asOf: '2026-12-01',
@@ -237,10 +245,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text("Today's sales"), findsOneWidget);
+    expect(find.text("Today's gross sales"), findsOneWidget);
     expect(find.text('Rs. 48,500'), findsOneWidget);
+    expect(find.text('Expenses today Rs. 1,500'), findsOneWidget);
     expect(find.text('Cash in hand'), findsOneWidget);
-    expect(find.text("Today's profit"), findsOneWidget);
+    expect(find.text('Gross profit'), findsOneWidget);
     expect(find.text('To receive'), findsOneWidget);
     expect(find.text('To pay'), findsOneWidget);
     expect(find.text('Sales trend'), findsOneWidget);
@@ -256,7 +265,7 @@ void main() {
     // Switch to Week range while at top
     await tester.tap(find.text('Week'));
     await tester.pumpAndSettle();
-    expect(find.text('This week sales'), findsOneWidget);
+    expect(find.text('Gross sales · week'), findsOneWidget);
     expect(find.text('Rs. 273,150'), findsOneWidget);
 
     // Offline preserves cached data + shows "as of" banner
@@ -304,12 +313,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text("Today's sales"), findsOneWidget);
-    expect(find.text("Today's profit"), findsNothing);
+    expect(find.text("Today's gross sales"), findsOneWidget);
+    expect(find.text('Gross profit'), findsNothing);
+    expect(find.textContaining('Expenses today'), findsNothing);
     expect(find.text('Stock & expiry alerts'), findsNothing);
     expect(find.text('To receive'), findsNothing);
 
     await cubit.close();
+  });
+
+  test('sales, profit and margin share the gross basis when there are returns',
+      () async {
+    final cubit = _makeCubit(
+      reports: _FakeReportsRemote(returns: '10000', net: '263150'),
+    );
+    addTearDown(cubit.close);
+    await cubit.setRange(MobileDashboardRange.week);
+
+    expect(cubit.state.headlineRevenue, 273150);
+    expect(cubit.state.headlineProfit, 63700);
+    expect(cubit.state.headlineMarginPct, 23.3);
+    expect(cubit.state.periodReturns, 10000);
+    expect(cubit.state.periodNetRevenue, 263150);
   });
 
   testWidgets('Dashboard has zero RenderFlex overflow at 355..412dp x 1.0/1.3x', (

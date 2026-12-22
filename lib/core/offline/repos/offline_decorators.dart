@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:dartz/dartz.dart';
 import 'package:decimal/decimal.dart';
+import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/error/failures.dart';
+import 'package:frantend/features/cash_register/data/datasources/cash_register_remote_datasource.dart';
 import 'package:frantend/core/error/user_error_message.dart';
 import 'package:frantend/core/offline/local_catalog.dart';
 import 'package:frantend/core/offline/local_first_reads.dart';
@@ -18,6 +20,8 @@ import 'package:frantend/features/expenses/domain/pending_expenses.dart';
 import 'package:frantend/features/returns/data/models/sale_return_payment_model.dart';
 import 'package:frantend/features/returns/domain/pending_returns.dart';
 import 'package:frantend/core/offline/repos/local_sale_mapper.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
+import 'package:frantend/features/cash_register/domain/pending_shift_source.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
 import 'package:frantend/core/utils/logger.dart';
@@ -48,6 +52,7 @@ import 'package:frantend/features/products/data/models/variation_model.dart';
 import 'package:frantend/features/products/data/repositories/products_repository_impl.dart';
 import 'package:frantend/features/sales/data/models/paginated_sales_model.dart';
 import 'package:frantend/shared/widgets/sync/offline_aware.dart';
+import 'package:frantend/features/sales/data/models/sale_list_item_model.dart';
 import 'package:frantend/features/sales/data/models/sale_response_model.dart';
 import 'package:frantend/features/sales/data/repositories/sales_repository_impl.dart';
 
@@ -353,23 +358,32 @@ class OfflineCustomersRepository extends CustomersRepositoryImpl
   }
 }
 
-class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
+class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl
+    implements PendingShiftSource, OwnShiftSource {
   OfflineCashRegisterRepository({
-    required super.remoteDataSource,
-    required super.errorHandler,
+    required CashRegisterRemoteDataSource remoteDataSource,
+    required ErrorHandler errorHandler,
     required OfflineWriter writer,
     required LocalCatalog catalog,
     required SyncStore store,
     required Future<String?> Function() userId,
     bool Function()? isReachable,
     ServerActiveShift? serverActiveShift,
-  })  : _writer = writer,
+  })  : _own = remoteDataSource,
+        _errors = errorHandler,
+        _writer = writer,
         _catalog = catalog,
         _store = store,
         _userId = userId,
         _isReachable = isReachable,
-        _serverActiveShift = serverActiveShift;
+        _serverActiveShift = serverActiveShift,
+        super(
+          remoteDataSource: remoteDataSource,
+          errorHandler: errorHandler,
+        );
 
+  final CashRegisterRemoteDataSource _own;
+  final ErrorHandler _errors;
   final OfflineWriter _writer;
   final LocalCatalog _catalog;
   final SyncStore _store;
@@ -379,6 +393,115 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
 
   static const _notOnDevice =
       'This shift is not saved on this device. Connect to the internet to open it.';
+
+  @override
+  Future<bool> hasUnsentWork(String shiftId) async {
+    final row = await _store.shift(shiftId);
+    if (row != null && row['sync_state'] != 'synced') return true;
+    final ops = await _store.ops(statuses: OutboxStatus.unfinished);
+    return ops.any((op) {
+      // A refused cash entry or expense is reported, not waited for.
+      if ((op.type == OpTypes.cashMovementCreate ||
+              op.type == OpTypes.expenseCreate) &&
+          op.status == OutboxStatus.rejected) {
+        return false;
+      }
+      if (op.payload['register_shift_id'] == shiftId ||
+          op.payload['shift_id'] == shiftId) {
+        return true;
+      }
+      // An expense with no money source: the server books its cash on the
+      // shift open at the time.
+      return op.type == OpTypes.expenseCreate &&
+          op.payload['payment_source'] == null &&
+          row != null &&
+          LocalCatalog.duringShift(row, op.payload['branch_id'], op.occurredAt);
+    });
+  }
+
+  @override
+  Future<List<RefusedMovement>> refusedMovements({String? shiftId}) async => [
+        for (final op in await _store.ops(statuses: [OutboxStatus.rejected]))
+          if (op.type == OpTypes.cashMovementCreate &&
+              (shiftId == null || op.payload['shift_id'] == shiftId))
+            RefusedMovement(
+              cashIn: op.payload['tx_type'] == 'cash_in',
+              amount: '${op.payload['amount']}',
+              reason: op.errorMessage ?? '',
+            ),
+      ];
+
+  @override
+  Future<Either<Failure, List<RegisterShiftModel>>> ownClosedShifts({
+    int limit = 10,
+  }) async {
+    final user = await _userId();
+    if (user == null) return const Right([]);
+    Future<Either<Failure, List<RegisterShiftModel>>> onDevice() async => Right(
+          (await _catalog.shifts(status: 'closed', limit: 500))
+              .where((s) => s.openedBy == user)
+              .take(limit)
+              .toList(),
+        );
+    if (_isReachable?.call() == false) return onDevice();
+    try {
+      final accepted = await _acceptedOps();
+      final server = await _own.getMyClosedShifts(limit: limit);
+      for (final own in server) {
+        await _catalog.cacheServerShiftSummary(
+          own.shift.id,
+          own.summary,
+          accepted,
+        );
+      }
+      return Right(await _withUnsent(
+        [for (final own in server) own.shift],
+        (s) => s.status == 'closed' && s.openedBy == user,
+      ));
+    } catch (e) {
+      final failure = _errors.mapExceptionToFailure(e);
+      return failure is NetworkFailure || failure is ServerFailure
+          ? onDevice()
+          : Left(failure);
+    }
+  }
+
+  Future<Set<String>> _acceptedOps() async => {
+        for (final op in await _store.ops(statuses: [OutboxStatus.applied]))
+          op.opId,
+      };
+
+  /// [list] (the server's) with what this device did and has not sent yet: a
+  /// shift closed here is not "open" any more.
+  Future<List<RegisterShiftModel>> _withUnsent(
+    List<RegisterShiftModel> list,
+    bool Function(RegisterShiftModel shift) wanted,
+  ) async {
+    final unsent = {
+      for (final row in await _unsentShifts()) '${row['id']}': row,
+    };
+    if (unsent.isEmpty) return list;
+    final known = {for (final s in list) s.id};
+    final result = <RegisterShiftModel>[];
+    for (final row in unsent.values) {
+      if (known.contains('${row['id']}')) continue;
+      final s = await _catalog.shiftModelWithTotals(row);
+      if (wanted(s)) result.add(s);
+    }
+    for (final server in list) {
+      final row = unsent[server.id];
+      if (row == null) {
+        result.add(server);
+        continue;
+      }
+      final s = await _catalog.shiftModelWithTotals(
+        row,
+        register: server.register,
+      );
+      if (wanted(s)) result.add(s);
+    }
+    return result;
+  }
 
   /// Shift history: the server's list when reachable (plus shifts only this
   /// device has), otherwise pulled + local shifts.
@@ -413,38 +536,13 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
           : Left(failure),
       (list) async {
         if (skip != 0) return Right(list);
-        // What this device did and has not sent yet wins over the server's
-        // copy (a shift closed here is not "open" any more).
-        final unsent = {
-          for (final row in await _unsentShifts()) '${row['id']}': row,
-        };
-        if (unsent.isEmpty) return Right(list);
-        bool wanted(RegisterShiftModel s) =>
-            (branchId == null || s.branchId == branchId) &&
-            (registerId == null || s.cashRegisterId == registerId) &&
-            (status == null || s.status == status);
-        final known = {for (final s in list) s.id};
-        final result = <RegisterShiftModel>[];
-        if (skip == 0) {
-          for (final row in unsent.values) {
-            if (known.contains('${row['id']}')) continue;
-            final s = await _catalog.shiftModelWithTotals(row);
-            if (wanted(s)) result.add(s);
-          }
-        }
-        for (final server in list) {
-          final row = unsent[server.id];
-          if (row == null) {
-            result.add(server);
-            continue;
-          }
-          final s = await _catalog.shiftModelWithTotals(
-            row,
-            register: server.register,
-          );
-          if (wanted(s)) result.add(s);
-        }
-        return Right(result);
+        return Right(await _withUnsent(
+          list,
+          (s) =>
+              (branchId == null || s.branchId == branchId) &&
+              (registerId == null || s.cashRegisterId == registerId) &&
+              (status == null || s.status == status),
+        ));
       },
     );
   }
@@ -555,18 +653,60 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
   @override
   Future<Either<Failure, ShiftSummaryModel>> getShiftSummary(String shiftId) async {
     final local = await _store.shift(shiftId);
-    final offline = _isReachable?.call() == false;
-    if (local != null && (local['sync_state'] != 'synced' || offline)) {
+    Failure? refused;
+    // A shift the server has not heard of yet is answered from the device.
+    final neverSent = local != null &&
+        local['sync_state'] != 'synced' &&
+        local['close_op_id'] == null;
+    if (!neverSent && _isReachable?.call() != false) {
+      final accepted = await _acceptedOps();
+      final remote = await _serverSummary(shiftId, local);
+      final server = remote.fold((failure) {
+        refused = failure;
+        return null;
+      }, (summary) => summary);
+      if (server != null) {
+        await _catalog.cacheServerShiftSummary(shiftId, server, accepted);
+        // The server's figures are the shift's figures. The device adds to
+        // them only while something of the shift is still waiting to be sent.
+        if (!await hasUnsentWork(shiftId)) return Right(server);
+        return Right(await _catalog.shiftSummary(shiftId));
+      }
+    }
+    if (local != null || await _catalog.hasServerShiftSummary(shiftId)) {
       return Right(await _catalog.shiftSummary(shiftId));
     }
-    if (!offline) {
-      final remote = await super.getShiftSummary(shiftId);
-      if (remote.isRight()) return remote;
-    }
-    if (local != null) return Right(await _catalog.shiftSummary(shiftId));
     final pulled = await _catalog.pulledShiftSummary(shiftId);
     if (pulled != null) return Right(pulled);
-    return const Left(NetworkFailure(_notOnDevice));
+    return Left(refused ?? const NetworkFailure(_notOnDevice));
+  }
+
+  /// The server's totals: the user's own shifts come with them from
+  /// `my-active` / `my-closed`; anything else from the summary route.
+  Future<Either<Failure, ShiftSummaryModel>> _serverSummary(
+    String shiftId,
+    Map<String, Object?>? local,
+  ) async {
+    final user = await _userId();
+    final pulled = local == null
+        ? await _store.entity('register_shift', shiftId)
+        : null;
+    final mine = user != null &&
+        (local?['user_id'] ?? pulled?['opened_by'])?.toString() == user;
+    if (mine) {
+      try {
+        if ((local?['status'] ?? pulled?['status']) == 'open') {
+          final active = await _own.getMyActiveShiftSummary();
+          if (active?.shift.id == shiftId) return Right(active!.summary);
+        }
+        for (final own in await _own.getMyClosedShifts()) {
+          if (own.shift.id == shiftId) return Right(own.summary);
+        }
+      } catch (e) {
+        return Left(_errors.mapExceptionToFailure(e));
+      }
+    }
+    return super.getShiftSummary(shiftId);
   }
 
   @override
@@ -575,6 +715,29 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
     required String actualCash,
     String? notes,
   }) async {
+    final local = await _store.shift(shiftId);
+    if (local == null) {
+      // Somebody else's shift: this device has no drawer record for it, so
+      // the server closes it (and says why when it will not).
+      if (_isReachable?.call() == false) {
+        return const Left(NetworkFailure(
+          'Closing this shift needs an internet connection.',
+        ));
+      }
+      final remote = await super.closeShift(
+        shiftId,
+        actualCash: actualCash,
+        notes: notes,
+      );
+      await remote.fold(
+        (_) async {},
+        (s) => _catalog.cacheServerShiftSummary(shiftId, s, const {}),
+      );
+      return remote;
+    }
+    if (local['status'] != 'open') {
+      return const Left(ValidationFailure('This shift is already closed.'));
+    }
     try {
       await _writer.closeShift(
         shiftId: shiftId,
@@ -582,6 +745,32 @@ class OfflineCashRegisterRepository extends CashRegisterRepositoryImpl {
         notes: notes,
       );
       return Right(await _catalog.shiftSummary(shiftId));
+    } catch (e) {
+      return Left(_localWriteFailure(e));
+    }
+  }
+
+  /// Saved on the device and sent with the rest, online or not.
+  @override
+  Future<Either<Failure, ShiftCashMovement>> addCashMovement(
+    String shiftId, {
+    required bool cashIn,
+    required String amount,
+    required String reason,
+  }) async {
+    final local = await _store.shift(shiftId);
+    if (local != null && local['status'] != 'open') {
+      return const Left(ValidationFailure('This shift is already closed.'));
+    }
+    try {
+      final pulled = await _store.entity('register_shift', shiftId);
+      return Right(await _writer.addCashMovement(
+        shiftId: shiftId,
+        cashIn: cashIn,
+        amount: Decimal.parse(amount),
+        reason: reason,
+        openedAt: pulled?['opened_at']?.toString(),
+      ));
     } catch (e) {
       return Left(_localWriteFailure(e));
     }
@@ -923,7 +1112,8 @@ class OfflineSalesRepository extends SalesRepositoryImpl {
           ? local()
           : Left(failure),
       (serverPage) async {
-        final page = await _withVoids(serverPage, status);
+        final voided = await _withVoids(serverPage, status);
+        final page = voided.copyWith(items: await _named(voided.items));
         final remoteIds = {for (final i in serverPage.items) i.id};
         for (final i in page.items) {
           SaleSyncBadges.set(i.id, SaleSyncBadge.none);
@@ -980,10 +1170,20 @@ class OfflineSalesRepository extends SalesRepositoryImpl {
   Future<Either<Failure, SaleResponseModel>> getSaleById(String id) async {
     final voiding = (await _voiding()).contains(id);
     final result = await _readSale(id);
-    return voiding
-        ? result.map((s) => s.copyWith(saleStatus: 'voided'))
-        : result;
+    return result.map(
+      (sale) => voiding ? sale.copyWith(saleStatus: 'voided') : sale,
+    );
   }
+
+  /// The server's list carries no product names: the pulled summaries have
+  /// them, so no sale has to be fetched for the list.
+  Future<List<SaleListItemModel>> _named(List<SaleListItemModel> items) async =>
+      [
+        for (final item in items)
+          item.productNames.isNotEmpty
+              ? item
+              : item.copyWith(productNames: await _history.namesFor(item.id)),
+      ];
 
   /// A sale made on this device is shown from the local record until the
   /// server has it (and again if the server cannot be reached; while the
@@ -993,7 +1193,7 @@ class OfflineSalesRepository extends SalesRepositoryImpl {
     final local = await _store.sale(id);
     if (local != null &&
         (local['sync_state'] != 'synced' || _isReachable?.call() == false)) {
-      return Right(LocalSaleMapper.toResponse(local));
+      return Right(LocalSaleMapper.toResponse(await _history.named(local)));
     }
     // Not made here: a pulled summary answers while the server is out of
     // reach (no lines; the screen says full details need internet).
@@ -1003,7 +1203,9 @@ class OfflineSalesRepository extends SalesRepositoryImpl {
     }
     final remote = await super.getSaleById(id);
     if (remote.isRight()) return remote;
-    if (local != null) return Right(LocalSaleMapper.toResponse(local));
+    if (local != null) {
+      return Right(LocalSaleMapper.toResponse(await _history.named(local)));
+    }
     final summary = await _store.entity('sale_summary', id);
     if (summary != null) return Right(LocalSaleMapper.fromSummary(summary));
     return remote;

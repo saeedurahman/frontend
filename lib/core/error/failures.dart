@@ -117,7 +117,13 @@ class ConflictFailure extends Failure {
 
 /// HTTP 404.
 class NotFoundFailure extends Failure {
-  const NotFoundFailure([super.message = 'Not found']);
+  const NotFoundFailure([super.message = 'Not found', this.code]);
+
+  @override
+  final String? code;
+
+  @override
+  List<Object?> get props => [message, code];
 }
 
 /// Logout refused: [pendingCount] local changes have not reached the server.

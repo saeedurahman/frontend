@@ -96,6 +96,7 @@ class PushService {
       }
 
       final unanswered = <String>[];
+      await _store.noteServerTime(response.serverTime);
       await _store.transaction(() async {
         final byId = {for (final r in response.results) r.opId: r};
         for (final op in batch) {
@@ -128,7 +129,7 @@ class PushService {
 
     final error = result.error ??
         const OpError(code: 'internal_error', message: '', retryable: true);
-    final text = SyncErrorText.explain(error.code, error.message);
+    final text = SyncErrorText.explain(error.code, error.message, op.type);
     final attempts = op.attempts + 1; // markSending counted this attempt
 
     if (error.retryable && error.code != 'demo_read_only') {
@@ -188,6 +189,13 @@ class PushService {
         await _store.noteBalanceUnconfirmed(op.opId);
         if (result.flags.isNotEmpty) {
           await _store.noteFlaggedPayment(op, result.flags);
+        }
+      case OpTypes.expenseCreate:
+        // Its drawer movement counts from here until a pull delivers it.
+        await _store.noteBalanceUnconfirmed(op.opId);
+        final number = result.officialNumber;
+        if (op.entityId != null && number != null) {
+          await _store.numberLocalExpense(op.entityId!, number);
         }
       case OpTypes.supplierCreate:
         // Its opening balance counts from here until a pull delivers it.

@@ -74,6 +74,8 @@ abstract final class SessionServices {
     final branches = sl<BranchSelectorCubit>();
     final notifications = sl<NotificationsCubit>();
 
+    forgetOnSignOut(guard, branches: branches, notifications: notifications);
+
     SessionSignals.onSubscriptionFailure = subscription.onSubscriptionFailure;
     SessionSignals.onForbiddenRequest = (request) {
       access.onForbidden();
@@ -161,6 +163,25 @@ abstract final class SessionServices {
         unawaited(subscription.refreshIfStale());
       }),
     );
+  }
+
+  /// What screens remember about the signed-in business goes with the
+  /// session, however it ends: the sign-out button, or a refresh token the
+  /// server refused (the demo is rebuilt daily, with new branches).
+  static void forgetOnSignOut(
+    AuthGuard guard, {
+    required BranchSelectorCubit branches,
+    NotificationsCubit? notifications,
+  }) {
+    var signedIn = guard.isAuthenticated;
+    guard.addListener(() {
+      final now = guard.isAuthenticated;
+      if (signedIn && !now) {
+        branches.stopSession();
+        notifications?.stopSession();
+      }
+      signedIn = now;
+    });
   }
 
   /// `branch_id` of the refused request, from the query or the JSON body.

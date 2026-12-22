@@ -8,7 +8,9 @@ abstract final class SaleLineDisplay {
     final name = line.productName?.trim();
     if (name != null && name.isNotEmpty) {
       final variation = line.variationName?.trim();
-      if (variation != null && variation.isNotEmpty) {
+      if (variation != null &&
+          variation.isNotEmpty &&
+          variation != 'Default') {
         return '$name ($variation)';
       }
       return name;

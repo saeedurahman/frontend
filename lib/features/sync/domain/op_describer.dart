@@ -51,8 +51,19 @@ abstract final class OpDescriber {
         return OpDescription('Shift opened', when);
       case OpTypes.shiftClose:
         return OpDescription('Shift closed', when);
+      case OpTypes.cashMovementCreate:
+        final reason = '${p['notes'] ?? ''}'.trim();
+        return OpDescription(
+          '${p['tx_type'] == 'cash_in' ? 'Cash in' : 'Cash out'} '
+          '$currencyLabel ${p['amount'] ?? ''}',
+          reason.isEmpty ? when : '$reason - $when',
+        );
       case OpTypes.expenseCreate:
-        return OpDescription('Expense $currencyLabel ${p['amount'] ?? ''}'.trim(), when);
+        final note = '${p['description'] ?? ''}'.trim();
+        return OpDescription(
+          'Expense $currencyLabel ${p['amount'] ?? ''}'.trim(),
+          note.isEmpty ? when : '$note - $when',
+        );
       case OpTypes.returnCreate:
         return OpDescription('Return', when);
       case OpTypes.followupCreate:

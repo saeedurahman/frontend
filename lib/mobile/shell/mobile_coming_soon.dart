@@ -9,8 +9,6 @@ import 'package:frantend/mobile/widgets/widgets.dart';
 /// back its own screen (the code behind it is kept).
 abstract final class MobileComingSoon {
   static const Set<MobileMoreAction> actions = {
-    MobileMoreAction.cashRegister, // M6: cash register and shifts
-    MobileMoreAction.expenses, // M6: expenses
     MobileMoreAction.reports, // M6: reports hub
     MobileMoreAction.staff, // M6: staff and roles
     MobileMoreAction.printerSettings, // M6 settings + M7 printing

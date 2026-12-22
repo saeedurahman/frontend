@@ -5,6 +5,7 @@ import 'package:frantend/core/constants/app_colors.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/session/access_cubit.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
+import 'package:frantend/core/sync/sync_config.dart';
 import 'package:frantend/core/sync/sync_engine.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/core/utils/logger.dart';
@@ -121,6 +122,8 @@ class _FailedItemsPageState extends State<FailedItemsPage> {
           '${switch (op.type) {
             OpTypes.supplierCreate => SupplierText.discardNewSupplier,
             OpTypes.supplierUpdate => SupplierText.discardEdit,
+            OpTypes.cashMovementCreate =>
+              'The server will have no record of this cash entry.',
             _ => 'A discarded sale stays on this device marked "discarded", '
                 'but the server will not know about it.',
           }}',
@@ -275,11 +278,12 @@ class _FailedTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                 ],
-                FilledButton.tonal(
-                  key: const Key('retry-op'),
-                  onPressed: onRetry,
-                  child: const Text('Retry'),
-                ),
+                if (SyncErrorText.canRetry(op.type, op.errorCode))
+                  FilledButton.tonal(
+                    key: const Key('retry-op'),
+                    onPressed: onRetry,
+                    child: const Text('Retry'),
+                  ),
                 if (canDiscard)
                   TextButton(
                     key: const Key('discard-op'),

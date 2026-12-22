@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/brand/app_brand.dart';
 import 'package:frantend/core/connectivity/connectivity_probe.dart';
+import 'package:frantend/mobile/features/cash_register/mobile_cash_register_page.dart';
+import 'package:frantend/mobile/features/expenses/mobile_expenses_page.dart';
 import 'package:frantend/mobile/features/inventory/mobile_inventory_page.dart';
 import 'package:frantend/mobile/features/purchases/mobile_purchase_orders_page.dart';
 import 'package:frantend/mobile/features/suppliers/mobile_suppliers_list_page.dart';
@@ -38,6 +40,7 @@ import 'package:frantend/features/pos/presentation/cubit/customer_picker_cubit.d
 import 'package:frantend/features/pos/presentation/cubit/pos_cubit.dart';
 import 'package:frantend/features/reports/data/datasources/reports_remote_datasource.dart';
 import 'package:frantend/features/sales/presentation/cubit/sales_list_cubit.dart';
+import 'package:frantend/features/sales/presentation/cubit/sales_list_state.dart';
 import 'package:frantend/features/suppliers/presentation/cubit/suppliers_list_cubit.dart';
 import 'package:frantend/features/subscription/presentation/contact_launcher.dart';
 import 'package:frantend/features/subscription/presentation/cubit/subscription_cubit.dart';
@@ -204,6 +207,27 @@ class _MobileShellPageState extends State<MobileShellPage> {
   /// cached profile lacks it.
   String? _pulledBusinessName;
   StreamSubscription<DataChange>? _settingsSub;
+  StreamSubscription<BranchSelectorState>? _branchSub;
+  String? _followedBranch;
+
+  /// The branch can change without a tap here: it is resolved after the shell
+  /// is up, or replaced when the one remembered is gone. Every tab reads for
+  /// the branch the top bar names.
+  void _followBranch(String? branchId) {
+    if (!mounted || branchId == null || branchId == _followedBranch) return;
+    _followedBranch = branchId;
+    final pos = _posCubit;
+    if (pos != null) unawaited(pos.switchBranch(branchId));
+    final khata = _khataHubCubit;
+    if (khata != null) unawaited(khata.onBranchChanged(branchId));
+    final dashboard = _dashboardCubit;
+    if (dashboard != null) unawaited(dashboard.followBranch(branchId));
+    final sales = _salesListCubit;
+    // A list not opened yet reads the branch when it starts.
+    if (sales != null && sales.state is! SalesListInitial) {
+      sales.applyBranchFilter(branchId);
+    }
+  }
 
   /// What the top bar calls the shop: its name ("Sehat Pharmacy Demo"),
   /// never the sign-in code ("demo-pharmacy") unless nothing else is known.
@@ -266,11 +290,16 @@ class _MobileShellPageState extends State<MobileShellPage> {
     if (_ownedPosCubit != null) {
       unawaited(_ownedPosCubit.init());
     }
+    _followedBranch = _branchCubit?.state.selectedBranchId;
+    _branchSub = _branchCubit?.stream.listen(
+      (state) => _followBranch(state.selectedBranchId),
+    );
   }
 
   @override
   void dispose() {
     unawaited(_settingsSub?.cancel());
+    unawaited(_branchSub?.cancel());
     unawaited(_ownedPosCubit?.close() ?? Future<void>.value());
     unawaited(_ownedCustomersCubit?.close() ?? Future<void>.value());
     unawaited(_ownedSuppliersCubit?.close() ?? Future<void>.value());
@@ -371,6 +400,16 @@ class _MobileShellPageState extends State<MobileShellPage> {
       unawaited(
         MobileSuppliersListPage.open(context, access: _resolveAccess()),
       );
+      return;
+    }
+    if (action == MobileMoreAction.cashRegister) {
+      unawaited(
+        MobileCashRegisterPage.open(context, access: _resolveAccess()),
+      );
+      return;
+    }
+    if (action == MobileMoreAction.expenses) {
+      unawaited(MobileExpensesPage.open(context, access: _resolveAccess()));
       return;
     }
     if (action == MobileMoreAction.syncCenter) {
@@ -558,24 +597,8 @@ class _MobileShellPageState extends State<MobileShellPage> {
                             ? () => showMobileBranchSelectorSheet(
                                 context: context,
                                 branchState: resolvedBranchState,
-                                onSelectBranch: (branchId) {
-                                  _branchCubit.selectBranch(branchId);
-                                  if (_posCubit != null) {
-                                    unawaited(
-                                      _posCubit!.switchBranch(branchId),
-                                    );
-                                  }
-                                  if (_khataHubCubit != null) {
-                                    unawaited(
-                                      _khataHubCubit!.onBranchChanged(branchId),
-                                    );
-                                  }
-                                  if (_dashboardCubit != null) {
-                                    unawaited(
-                                      _dashboardCubit!.setBranch(branchId),
-                                    );
-                                  }
-                                },
+                                // Every tab follows the selector.
+                                onSelectBranch: _branchCubit.selectBranch,
                               )
                             : null,
                         onSyncTap: _openSyncCenter,
@@ -754,15 +777,7 @@ class _MobileShellPageState extends State<MobileShellPage> {
                 : null,
             onOpenSyncCenter: _openSyncCenter,
             onSelectBranch: (branchId) {
-              if (branchId != null) {
-                _branchCubit?.selectBranch(branchId);
-                if (_posCubit != null) {
-                  unawaited(_posCubit!.switchBranch(branchId));
-                }
-                if (_khataHubCubit != null) {
-                  unawaited(_khataHubCubit!.onBranchChanged(branchId));
-                }
-              }
+              if (branchId != null) _branchCubit?.selectBranch(branchId);
             },
           );
         }

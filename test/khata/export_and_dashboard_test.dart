@@ -138,6 +138,18 @@ void main() {
       expect(source.khataBranch, 'b-2');
     });
 
+    test('every dashboard call carries the selected branch', () async {
+      final source = _RecordingSource();
+      await DashboardRepositoryImpl(source).getDashboardData(branchId: 'b-3');
+      expect(source.branches, {
+        'trend': 'b-3',
+        'payments': 'b-3',
+        'top': 'b-3',
+        'recent': 'b-3',
+        'inventory': 'b-3',
+      });
+    });
+
     test('the page still opens when the credit numbers fail', () async {
       final source = _RecordingSource()..failKhata = true;
       final data =
@@ -185,6 +197,7 @@ void main() {
 class _RecordingSource extends Fake implements DashboardRemoteDataSource {
   String? summaryBranch;
   String? khataBranch;
+  final branches = <String, String?>{};
   bool failKhata = false;
 
   @override
@@ -197,33 +210,49 @@ class _RecordingSource extends Fake implements DashboardRemoteDataSource {
   Future<List<SalesTrendPointModel>> getSalesTrend({
     required DateTime dateFrom,
     required DateTime dateTo,
-  }) async =>
-      [];
+    String? branchId,
+  }) async {
+    branches['trend'] = branchId;
+    return [];
+  }
 
   @override
   Future<List<PaymentBreakdownModel>> getPaymentBreakdown({
     required DateTime dateFrom,
     required DateTime dateTo,
-  }) async =>
-      [];
+    String? branchId,
+  }) async {
+    branches['payments'] = branchId;
+    return [];
+  }
 
   @override
   Future<List<TopProductModel>> getTopProducts({
     required DateTime dateFrom,
     required DateTime dateTo,
     int limit = 5,
-  }) async =>
-      [];
+    String? branchId,
+  }) async {
+    branches['top'] = branchId;
+    return [];
+  }
 
   @override
   Future<List<RecentTransactionModel>> getRecentTransactions({
     int limit = 5,
-  }) async =>
-      [];
+    String? branchId,
+  }) async {
+    branches['recent'] = branchId;
+    return [];
+  }
 
   @override
-  Future<InventoryInsightsModel> getInventoryInsights() async =>
-      InventoryInsightsModel.fromJson(const {});
+  Future<InventoryInsightsModel> getInventoryInsights({
+    String? branchId,
+  }) async {
+    branches['inventory'] = branchId;
+    return InventoryInsightsModel.fromJson(const {});
+  }
 
   @override
   Future<KhataSummaryModel> getKhataSummary({

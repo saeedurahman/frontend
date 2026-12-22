@@ -245,7 +245,7 @@ class _MoreMenuItemTile extends StatelessWidget {
         AppStatusTone.info,
       ),
       MobileMoreAction.cashRegister => (
-        AppIcons.payCash,
+        AppIcons.cashDrawer,
         l10n?.moreCashRegister ?? 'Cash Register & Shifts',
         branchSummary,
         null,
@@ -442,7 +442,7 @@ abstract final class MobileMoreActionVisuals {
     MobileMoreAction.inventory => AppIcons.catBox,
     MobileMoreAction.purchases => AppIcons.posPurchase,
     MobileMoreAction.suppliers => AppIcons.posCustomers,
-    MobileMoreAction.cashRegister => AppIcons.payCash,
+    MobileMoreAction.cashRegister => AppIcons.cashDrawer,
     MobileMoreAction.expenses => AppIcons.khataPay,
     MobileMoreAction.reports => AppIcons.navDashboard,
     MobileMoreAction.staff => AppIcons.posCustomers,

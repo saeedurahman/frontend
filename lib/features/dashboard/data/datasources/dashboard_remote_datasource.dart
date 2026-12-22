@@ -12,22 +12,28 @@ abstract class DashboardRemoteDataSource {
   Future<List<SalesTrendPointModel>> getSalesTrend({
     required DateTime dateFrom,
     required DateTime dateTo,
+    String? branchId,
   });
 
   Future<List<PaymentBreakdownModel>> getPaymentBreakdown({
     required DateTime dateFrom,
     required DateTime dateTo,
+    String? branchId,
   });
 
   Future<List<TopProductModel>> getTopProducts({
     required DateTime dateFrom,
     required DateTime dateTo,
     int limit = 5,
+    String? branchId,
   });
 
-  Future<List<RecentTransactionModel>> getRecentTransactions({int limit = 5});
+  Future<List<RecentTransactionModel>> getRecentTransactions({
+    int limit = 5,
+    String? branchId,
+  });
 
-  Future<InventoryInsightsModel> getInventoryInsights();
+  Future<InventoryInsightsModel> getInventoryInsights({String? branchId});
 
   /// Receivable, payable and top debtors for [branchId] (all when null).
   Future<KhataSummaryModel> getKhataSummary({String? branchId, int limit = 5});
@@ -55,6 +61,7 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
   Future<List<SalesTrendPointModel>> getSalesTrend({
     required DateTime dateFrom,
     required DateTime dateTo,
+    String? branchId,
   }) async {
     final response = await _dio.get<dynamic>(
       ApiConstants.analyticsSalesTrend,
@@ -62,6 +69,7 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
         'period': 'daily',
         'date_from': _asIsoDate(dateFrom),
         'date_to': _asIsoDate(dateTo),
+        if (branchId != null) 'branch_id': branchId,
       },
       options: Options(),
     );
@@ -75,12 +83,14 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
   Future<List<PaymentBreakdownModel>> getPaymentBreakdown({
     required DateTime dateFrom,
     required DateTime dateTo,
+    String? branchId,
   }) async {
     final response = await _dio.get<dynamic>(
       ApiConstants.analyticsPaymentBreakdown,
       queryParameters: {
         'date_from': _asIsoDate(dateFrom),
         'date_to': _asIsoDate(dateTo),
+        if (branchId != null) 'branch_id': branchId,
       },
       options: Options(),
     );
@@ -95,6 +105,7 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
     required DateTime dateFrom,
     required DateTime dateTo,
     int limit = 5,
+    String? branchId,
   }) async {
     final response = await _dio.get<dynamic>(
       ApiConstants.analyticsTopProducts,
@@ -102,6 +113,7 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
         'date_from': _asIsoDate(dateFrom),
         'date_to': _asIsoDate(dateTo),
         'limit': limit,
+        if (branchId != null) 'branch_id': branchId,
       },
       options: Options(),
     );
@@ -114,10 +126,14 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
   @override
   Future<List<RecentTransactionModel>> getRecentTransactions({
     int limit = 5,
+    String? branchId,
   }) async {
     final response = await _dio.get<dynamic>(
       ApiConstants.analyticsRecentTransactions,
-      queryParameters: {'limit': limit},
+      queryParameters: {
+        'limit': limit,
+        if (branchId != null) 'branch_id': branchId,
+      },
       options: Options(),
     );
     return _toModelList<RecentTransactionModel>(
@@ -127,9 +143,12 @@ class DashboardRemoteDataSourceImpl implements DashboardRemoteDataSource {
   }
 
   @override
-  Future<InventoryInsightsModel> getInventoryInsights() async {
+  Future<InventoryInsightsModel> getInventoryInsights({
+    String? branchId,
+  }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       ApiConstants.analyticsInventoryInsights,
+      queryParameters: branchId == null ? null : {'branch_id': branchId},
       options: Options(),
     );
     return InventoryInsightsModel.fromJson(response.data ?? const {});

@@ -139,7 +139,8 @@ abstract final class AppErrorMapper {
 
     if (error is ConflictFailure) {
       return AppErrorPresentation(
-        title: 'Already exists',
+        // A coded conflict says what clashes; a bare one is a duplicate.
+        title: error.code == null ? 'Already exists' : 'Not possible right now',
         message: UserErrorMessage.clean(error.message, fallback: fallback),
         actionLabel: 'Refresh',
       );

@@ -61,10 +61,12 @@ abstract final class Perm {
   static const expensesCreate = 'expenses.create';
   static const expensesUpdate = 'expenses.update';
   static const expensesDelete = 'expenses.delete';
+  static const expensesCategoriesManage = 'expenses.categories.manage';
   static const shiftsView = 'shifts.view';
   static const shiftsOpen = 'shifts.open';
   static const shiftsClose = 'shifts.close';
   static const shiftsManage = 'shifts.manage';
+  static const shiftsCashMovement = 'shifts.cash_movement';
 
   // Reports / export
   static const reportsView = 'reports.view';

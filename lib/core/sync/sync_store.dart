@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:frantend/core/data_changes/data_change_bus.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
+import 'package:frantend/core/sync/sync_config.dart';
 import 'package:frantend/core/sync/sync_models.dart';
 import 'package:frantend/core/utils/uuid_utils.dart';
 
@@ -81,6 +82,19 @@ class IndexedEntity {
         return IndexedEntity(parentId: s('product_id'), barcode: s('barcode'));
       case 'price_list_item':
         return IndexedEntity(parentId: s('product_id'));
+      case 'expense':
+        // Listed newest first: the date, then the moment it was recorded.
+        return IndexedEntity(
+          branchId: s('branch_id'),
+          parentId: s('expense_category_id'),
+          searchText: '${s('expense_date') ?? ''} ${s('created_at') ?? ''}',
+        );
+      case 'expense_category':
+        return IndexedEntity(
+          parentId: s('parent_id'),
+          searchText: search([s('name')]),
+          active: isActive,
+        );
       case 'party_followup':
         // Looked up per customer / supplier.
         return IndexedEntity(branchId: s('branch_id'), parentId: s('party_id'));
@@ -142,6 +156,11 @@ class IndexedEntity {
         return IndexedEntity(
           branchId: s('branch_id'),
           parentId: s('cash_register_id'),
+        );
+      case 'cash_movement':
+        return IndexedEntity(
+          branchId: s('branch_id'),
+          parentId: s('register_shift_id'),
         );
       case 'stock_batch':
         return IndexedEntity(
@@ -325,6 +344,28 @@ class SyncStore {
 
   Future<void> setMetaJson(String key, Map<String, dynamic>? value) =>
       setMeta(key, value == null ? null : jsonEncode(value));
+
+  static const clockOffsetKey = 'server_clock_offset_ms';
+
+  /// Clocks closer than this count as right: what is left is mostly the time
+  /// the server's answer took to arrive.
+  static const clockTolerance = Duration(minutes: 1);
+
+  /// How far this device's clock is from the server's.
+  Future<Duration> clockOffset() async => Duration(
+        milliseconds: int.tryParse(await meta(clockOffsetKey) ?? '') ?? 0,
+      );
+
+  /// Remembers the difference from an answer that carried the server's time.
+  Future<void> noteServerTime(DateTime? serverTime) async {
+    if (serverTime == null) return;
+    final offset = serverTime.toUtc().difference(now().toUtc());
+    if ((offset - await clockOffset()).abs() <= clockTolerance) return;
+    await setMeta(
+      clockOffsetKey,
+      offset.abs() <= clockTolerance ? null : '${offset.inMilliseconds}',
+    );
+  }
 
   static const cursorKey = 'cursor';
   static const snapshotCompleteKey = 'snapshot_complete';
@@ -517,6 +558,11 @@ class SyncStore {
         'supplier_ledger' =>
           const {DataTopic.suppliers, DataTopic.supplierLedger},
         'party_followup' => const {DataTopic.followups},
+        'expense' => const {DataTopic.expenses},
+        'expense_category' => const {
+            DataTopic.expenses,
+            DataTopic.expenseCategories,
+          },
         'product' ||
         'product_variation' ||
         'barcode' =>
@@ -533,6 +579,7 @@ class SyncStore {
         'shift_summary' =>
           const {DataTopic.shifts},
         'sale_summary' => const {DataTopic.sales},
+        'cash_movement' => const {DataTopic.shifts, DataTopic.cashMovements},
         'stock_batch' => const {DataTopic.stock},
         'user' => const {DataTopic.users},
         'role' => const {DataTopic.roles, DataTopic.users},
@@ -569,7 +616,8 @@ class SyncStore {
             DataTopic.cashMovements,
           },
         OpTypes.shiftOpen ||
-        OpTypes.shiftClose =>
+        OpTypes.shiftClose ||
+        OpTypes.cashMovementCreate =>
           const {DataTopic.shifts, DataTopic.cashMovements},
         OpTypes.saleCreate || OpTypes.saleVoid => const {
             DataTopic.sales,
@@ -1247,7 +1295,10 @@ class SyncStore {
 
   /// Retry everything that needs attention.
   Future<int> retryAllFailed() async {
-    final failed = await ops(statuses: OutboxStatus.needsAttention);
+    final failed = [
+      for (final o in await ops(statuses: OutboxStatus.needsAttention))
+        if (SyncErrorText.canRetry(o.type, o.errorCode)) o,
+    ];
     for (final o in failed) {
       await retryOp(o.opId);
     }
@@ -1293,6 +1344,9 @@ class SyncStore {
     }
     if (o.type == OpTypes.supplierPayment && o.entityId != null) {
       await _deleteLocalLedgerRow(o.entityId!);
+    }
+    if (o.type == OpTypes.expenseCreate && o.entityId != null) {
+      await _deleteLocalExpense(o.entityId!);
     }
     if (o.type == OpTypes.supplierCreate && o.entityId != null) {
       await _forgetUncreatedSupplier(o);
@@ -1660,6 +1714,21 @@ class SyncStore {
     final row = await entity('supplier_ledger', id);
     if (row?[localRowKey] != true) return;
     await deleteEntity('supplier_ledger', id);
+  }
+
+  /// An expense written by this device that the server never took.
+  Future<void> _deleteLocalExpense(String id) async {
+    final row = await entity('expense', id);
+    if (row?[localRowKey] != true) return;
+    await deleteEntity('expense', id);
+  }
+
+  /// Gives a locally written expense the number the server booked it under.
+  Future<void> numberLocalExpense(String id, String number) async {
+    final row = await entity('expense', id);
+    if (row?[localRowKey] != true) return;
+    await putEntity('expense', id, {...row!, 'expense_number': number});
+    _topicsInTx.addAll(_entityTopics('expense'));
   }
 
   static const balanceUnconfirmedKey = 'balance_unconfirmed_payments';

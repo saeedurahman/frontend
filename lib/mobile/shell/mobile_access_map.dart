@@ -56,7 +56,13 @@ abstract final class MobileAccessMap {
       if (access.can(Perm.inventoryView)) MobileMoreAction.inventory,
       if (access.can(Perm.purchasesView)) MobileMoreAction.purchases,
       if (access.can(Perm.suppliersView)) MobileMoreAction.suppliers,
-      if (access.can(Perm.shiftsView)) MobileMoreAction.cashRegister,
+      // A cashier without `shifts.view` still opens and closes their own.
+      if (access.canAny(const [
+        Perm.shiftsView,
+        Perm.shiftsOpen,
+        Perm.shiftsClose,
+      ]))
+        MobileMoreAction.cashRegister,
       if (access.can(Perm.expensesView)) MobileMoreAction.expenses,
       if (access.can(Perm.reportsView)) MobileMoreAction.reports,
       if (access.can(Perm.usersView)) MobileMoreAction.staff,

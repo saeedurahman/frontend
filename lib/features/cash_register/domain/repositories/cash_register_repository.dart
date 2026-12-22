@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/features/cash_register/data/models/cash_register_model.dart';
 import 'package:frantend/features/cash_register/data/models/register_shift_model.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
 import 'package:frantend/features/cash_register/data/models/shift_summary_model.dart';
 
 abstract class CashRegisterRepository {
@@ -40,4 +41,12 @@ abstract class CashRegisterRepository {
   });
 
   Future<Either<Failure, RegisterShiftModel>> getShiftById(String shiftId);
+
+  /// Money put into or taken out of the drawer by hand, with its reason.
+  Future<Either<Failure, ShiftCashMovement>> addCashMovement(
+    String shiftId, {
+    required bool cashIn,
+    required String amount,
+    required String reason,
+  });
 }

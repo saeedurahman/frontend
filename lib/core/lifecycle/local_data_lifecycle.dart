@@ -83,6 +83,7 @@ class LocalDataLifecycle {
         _clearPinRoster = clearPinRoster;
 
   static const lastTenantKey = 'last_tenant_id';
+  static const lastTenantDemoKey = 'last_tenant_is_demo';
 
   final AppDatabase _database;
   final OfflineCredentialVerifier _offlineCredentials;
@@ -107,17 +108,34 @@ class LocalDataLifecycle {
   /// Call after every successful online login with the tenant just signed
   /// into. Returns true when it differs from the previous tenant on this
   /// device (in which case the old tenant's data was wiped first).
-  Future<bool> onTenantSignedIn(String? tenantId) async {
+  Future<bool> onTenantSignedIn(String? tenantId, {bool isDemo = false}) async {
     if (tenantId == null || tenantId.isEmpty) return false;
-    final previous = await _secureStore.read(lastTenantKey);
+    var previous = await _secureStore.read(lastTenantKey);
+    var wasDemo = await _secureStore.read(lastTenantDemoKey) == 'true';
+    if (previous == null || previous.isEmpty) {
+      // Nothing recorded: whose profile is still on the device?
+      for (final user in await _database.select(_database.usersTable).get()) {
+        if (user.businessId == null || user.businessId == tenantId) continue;
+        previous = user.businessId;
+        wasDemo = user.businessSlug?.startsWith('demo') ?? false;
+        break;
+      }
+    }
     final switched = previous != null && previous.isNotEmpty && previous != tenantId;
     if (switched) {
       // Never destroy another business's unsent sales without being asked.
-      final pending = await _pendingWork?.summary();
-      if (pending != null && pending.total > 0) throw PendingWorkException(pending);
+      // A demo business is rebuilt every day: what was queued for the old
+      // one can never be sent.
+      if (!wasDemo) {
+        final pending = await _pendingWork?.summary();
+        if (pending != null && pending.total > 0) {
+          throw PendingWorkException(pending);
+        }
+      }
       await wipeOnTenantSwitch();
     }
     await _secureStore.write(lastTenantKey, tenantId);
+    await _secureStore.write(lastTenantDemoKey, '$isDemo');
     return switched;
   }
 }

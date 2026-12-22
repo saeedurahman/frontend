@@ -97,6 +97,7 @@ abstract final class ApiConstants {
   static const String shiftsOpen = '/shifts/open';
   static const String shifts = '/shifts';
   static const String shiftsMyActive = '/shifts/my-active';
+  static const String shiftsMyClosed = '/shifts/my-closed';
   static String shiftById(String shiftId) => '/shifts/$shiftId';
   static String shiftClose(String shiftId) => '/shifts/$shiftId/close';
 
@@ -104,6 +105,8 @@ abstract final class ApiConstants {
       '/registers/$registerId/active-shift';
 
   static String shiftSummary(String shiftId) => '/shifts/$shiftId/summary';
+  static String shiftCashMovement(String shiftId) =>
+      '/shifts/$shiftId/cash-movement';
 
   static String productPrice(String productId) => '/prices/product/$productId';
 

@@ -5,6 +5,7 @@ import 'package:frantend/core/error/api_error_parser.dart';
 import 'package:frantend/core/error/exceptions.dart';
 import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/core/error/user_error_message.dart';
+import 'package:frantend/core/network/interceptors/auth_interceptor.dart';
 import 'package:frantend/core/utils/json_num.dart';
 import 'package:injectable/injectable.dart';
 
@@ -24,6 +25,11 @@ class ErrorHandler {
           // The library's own text is for logs; the screen gets plain words.
           return const NetworkFailure(UserErrorMessage.offline);
         case DioExceptionType.badResponse:
+          // A 401 anywhere but sign-in means this session is over.
+          if (error.response?.statusCode == 401 &&
+              _isSessionAnswer(error.requestOptions, error.response?.data)) {
+            return const AuthFailure(UserErrorMessage.sessionExpired);
+          }
           return mapStatus(
             error.response?.statusCode,
             error.response?.data,
@@ -58,6 +64,26 @@ class ErrorHandler {
     return UnknownFailure(UserErrorMessage.from(error));
   }
 
+  /// False for a refused password or PIN, which keeps the server's words.
+  static bool _isSessionAnswer(RequestOptions request, dynamic data) =>
+      !AuthInterceptor.isAuthExchangePath(request.path) &&
+      !RegExp('credential|password|pin\\b', caseSensitive: false)
+          .hasMatch(ApiErrorParser.message(data, fallback: ''));
+
+  /// The server's refusal in words: permission keys and feature flag names
+  /// mean nothing to a shopkeeper.
+  static String _forbidden(String message) {
+    if (message.isEmpty ||
+        message.startsWith('Permission required:') ||
+        message.startsWith('One of these permissions required:')) {
+      return UserErrorMessage.accessDenied;
+    }
+    if (message.startsWith('Feature not enabled:')) {
+      return UserErrorMessage.featureOff;
+    }
+    return message;
+  }
+
   /// Maps an HTTP status + body to a typed [Failure].
   Failure mapStatus(int? statusCode, dynamic data, {Headers? headers}) {
     final message = ApiErrorParser.message(data);
@@ -74,9 +100,8 @@ class ErrorHandler {
             'demo_read_only',
           );
         }
-        final msg = ApiErrorParser.message(data, fallback: '');
         return PermissionDeniedFailure(
-          msg.isNotEmpty ? msg : "You don't have permission to do this.",
+          _forbidden(ApiErrorParser.message(data, fallback: '')),
           code,
         );
       case 404:
@@ -84,6 +109,7 @@ class ErrorHandler {
           data is Map && (data['detail'] is String || data['detail'] is Map)
               ? message
               : 'Not found',
+          ApiErrorParser.code(data),
         );
       case 409:
         return ConflictFailure(message, ApiErrorParser.code(data));
@@ -97,9 +123,13 @@ class ErrorHandler {
           retryAfterSeconds: parseRetryAfter(headers?.value('retry-after')),
         );
       default:
+        final code = ApiErrorParser.code(data);
+        // A broken server's own text is not for the screen; a coded answer is.
         return ServerFailure(
-          message,
-          ApiErrorParser.code(data),
+          statusCode != null && statusCode >= 500 && code == null
+              ? UserErrorMessage.serverProblem
+              : message,
+          code,
           ApiErrorParser.creditNumbers(data),
         );
     }

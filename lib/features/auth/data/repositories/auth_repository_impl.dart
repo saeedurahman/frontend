@@ -81,7 +81,7 @@ class AuthRepositoryImpl implements AuthRepository {
     }
 
     try {
-      await _lifecycle.onTenantSignedIn(token.tenantId);
+      await _lifecycle.onTenantSignedIn(_tenantOf(token));
       final user = await _completeOnlineLogin(token);
       await _offlineCredentials.enroll(
         kind: OfflineCredentialKind.password,
@@ -122,7 +122,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, User>> startDemo(String type) async {
     try {
       final token = await _remoteDataSource.startDemo(type);
-      await _lifecycle.onTenantSignedIn(token.tenantId);
+      await _lifecycle.onTenantSignedIn(_tenantOf(token), isDemo: true);
       final user = await _completeOnlineLogin(token, isDemo: true);
       await _refreshBusinessSession();
       return Right(user);
@@ -169,7 +169,7 @@ class AuthRepositoryImpl implements AuthRepository {
     }
 
     try {
-      await _lifecycle.onTenantSignedIn(token.tenantId);
+      await _lifecycle.onTenantSignedIn(_tenantOf(token));
       final user = await _completeOnlineLogin(token, fallbackUserId: userId);
       await _offlineCredentials.enroll(
         kind: OfflineCredentialKind.pin,
@@ -195,6 +195,10 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(_errorHandler.mapExceptionToFailure(e));
     }
   }
+
+  /// Which business this sign-in is for. The server puts it on the user.
+  static String? _tenantOf(TokenModel token) =>
+      token.tenantId ?? token.user?.businessId;
 
   /// Persists tokens + profile of a successful online login.
   Future<User> _completeOnlineLogin(
@@ -264,7 +268,7 @@ class AuthRepositoryImpl implements AuthRepository {
   ) async {
     try {
       final token = await _remoteDataSource.registerBusiness(data);
-      await _lifecycle.onTenantSignedIn(token.tenantId);
+      await _lifecycle.onTenantSignedIn(_tenantOf(token));
       final user = await _completeOnlineLogin(token);
       await _seedPinDeviceCache(user);
       await _refreshBusinessSession();

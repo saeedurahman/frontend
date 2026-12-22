@@ -3,6 +3,7 @@ class SalesTrendPointModel {
     required this.label,
     required this.revenue,
     required this.profit,
+    this.cost = 0,
   });
 
   factory SalesTrendPointModel.fromJson(Map<String, dynamic> json) {
@@ -13,12 +14,14 @@ class SalesTrendPointModel {
           '-',
       revenue: _toDouble(json['revenue']),
       profit: _toDouble(json['profit']),
+      cost: _toDouble(json['cost']),
     );
   }
 
   final String label;
   final double revenue;
   final double profit;
+  final double cost;
 }
 
 double _toDouble(dynamic value) {

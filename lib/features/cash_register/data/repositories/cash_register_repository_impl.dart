@@ -4,6 +4,7 @@ import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/features/cash_register/data/datasources/cash_register_remote_datasource.dart';
 import 'package:frantend/features/cash_register/data/models/cash_register_model.dart';
 import 'package:frantend/features/cash_register/data/models/register_shift_model.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
 import 'package:frantend/features/cash_register/data/models/shift_summary_model.dart';
 import 'package:frantend/features/cash_register/domain/repositories/cash_register_repository.dart';
 import 'package:injectable/injectable.dart';
@@ -129,6 +130,26 @@ class CashRegisterRepositoryImpl implements CashRegisterRepository {
   ) async {
     try {
       return Right(await _remote.getShiftById(shiftId));
+    } catch (e) {
+      return Left(_errorHandler.mapExceptionToFailure(e));
+    }
+  }
+
+  @override
+  Future<Either<Failure, ShiftCashMovement>> addCashMovement(
+    String shiftId, {
+    required bool cashIn,
+    required String amount,
+    required String reason,
+  }) async {
+    try {
+      return Right(
+        await _remote.addCashMovement(shiftId, {
+          'tx_type': cashIn ? 'cash_in' : 'cash_out',
+          'amount': amount,
+          'notes': reason,
+        }),
+      );
     } catch (e) {
       return Left(_errorHandler.mapExceptionToFailure(e));
     }

@@ -14,6 +14,7 @@ abstract final class StatementWording {
   static const _sources = {
     'drawer': 'Cash',
     'owner_pocket': 'Cash',
+    'outside_till': 'Cash',
     'cash': 'Cash',
     'bank': 'Bank transfer',
     'bank_transfer': 'Bank transfer',

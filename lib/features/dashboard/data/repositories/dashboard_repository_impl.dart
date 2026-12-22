@@ -21,11 +21,23 @@ class DashboardRepositoryImpl implements DashboardRepository {
 
     final results = await Future.wait<dynamic>([
       _remoteDataSource.getSummary(branchId: branchId),
-      _remoteDataSource.getSalesTrend(dateFrom: trendFrom, dateTo: now),
-      _remoteDataSource.getPaymentBreakdown(dateFrom: trendFrom, dateTo: now),
-      _remoteDataSource.getTopProducts(dateFrom: monthStart, dateTo: now),
-      _remoteDataSource.getRecentTransactions(limit: 5),
-      _remoteDataSource.getInventoryInsights(),
+      _remoteDataSource.getSalesTrend(
+        dateFrom: trendFrom,
+        dateTo: now,
+        branchId: branchId,
+      ),
+      _remoteDataSource.getPaymentBreakdown(
+        dateFrom: trendFrom,
+        dateTo: now,
+        branchId: branchId,
+      ),
+      _remoteDataSource.getTopProducts(
+        dateFrom: monthStart,
+        dateTo: now,
+        branchId: branchId,
+      ),
+      _remoteDataSource.getRecentTransactions(limit: 5, branchId: branchId),
+      _remoteDataSource.getInventoryInsights(branchId: branchId),
       _khataOrNull(branchId),
     ]);
 

@@ -55,14 +55,24 @@ class MobileDashboardState {
   List<TopProductModel> get effectiveTopProducts =>
       periodTopProducts ?? data?.topProducts ?? const [];
 
+  // Every headline figure is on the GROSS basis (before returns), so sales,
+  // profit and margin always describe the same money. Returns are shown on
+  // their own line (see [periodReturns]).
   double get headlineRevenue {
     if (range == MobileDashboardRange.today || periodSummary == null) {
       return data?.summary.todayRevenue ?? 0;
     }
-    return double.tryParse(periodSummary!.netRevenue) ??
-        double.tryParse(periodSummary!.totalRevenue) ??
-        0;
+    return double.tryParse(periodSummary!.totalRevenue) ?? 0;
   }
+
+  /// Returns inside the chosen period (zero for Today: the dashboard
+  /// endpoint does not report them).
+  double get periodReturns => range == MobileDashboardRange.today
+      ? 0
+      : double.tryParse(periodSummary?.totalReturns ?? '') ?? 0;
+
+  double get periodNetRevenue =>
+      double.tryParse(periodSummary?.netRevenue ?? '') ?? 0;
 
   double get headlineProfit {
     if (range == MobileDashboardRange.today || periodSummary == null) {
@@ -179,6 +189,8 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
     DataTopic.customerLedger,
     DataTopic.supplierLedger,
     DataTopic.expenses,
+    DataTopic.shifts,
+    DataTopic.cashMovements,
   };
   StreamSubscription<DataChange>? _dataSub;
   Timer? _quietTimer;
@@ -210,6 +222,17 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
       ),
     );
     return load(keepCacheOnFailure: true);
+  }
+
+  /// The top bar's branch changed: re-read for it, or only remember it when
+  /// nothing has been read yet.
+  Future<void> followBranch(String branchId) {
+    if (branchId == state.branchId) return Future.value();
+    if (state.data == null && !state.loading && state.error == null) {
+      emit(state.copyWith(branchId: branchId));
+      return Future.value();
+    }
+    return setBranch(branchId);
   }
 
   Future<void> setBranch(String? branchId) {
@@ -285,8 +308,17 @@ class MobileDashboardCubit extends Cubit<MobileDashboardState> {
             dateTo: to,
             branchId: state.branchId,
           )),
-          _dashboardRemote.getSalesTrend(dateFrom: from, dateTo: to),
-          _dashboardRemote.getTopProducts(dateFrom: from, dateTo: to, limit: 5),
+          _dashboardRemote.getSalesTrend(
+            dateFrom: from,
+            dateTo: to,
+            branchId: state.branchId,
+          ),
+          _dashboardRemote.getTopProducts(
+            dateFrom: from,
+            dateTo: to,
+            limit: 5,
+            branchId: state.branchId,
+          ),
         ]);
         if (isClosed) return;
         final dash = rangeResults[0] as DashboardData;

@@ -231,6 +231,7 @@ abstract final class KhataText {
       'customer_payment' => 'Received from $customer',
       'customer_payment_reversal' => 'Reversal: payment from $customer',
       'expense' => named ? 'Expense · $name' : 'Expense',
+      'expense_reversal' => 'Expense corrected',
       _ => switch (type) {
           'cash_in' => 'Cash added',
           'expense' => 'Expense',

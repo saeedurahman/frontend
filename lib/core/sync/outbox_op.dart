@@ -34,6 +34,7 @@ abstract final class OpTypes {
   static const customerCreate = 'customer.create';
   static const shiftOpen = 'shift.open';
   static const shiftClose = 'shift.close';
+  static const cashMovementCreate = 'cash_movement.create';
   static const saleCreate = 'sale.create';
   static const saleVoid = 'sale.void';
   static const customerPayment = 'customer.payment';

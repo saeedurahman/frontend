@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:frantend/features/cash_register/domain/shift_math.dart';
+import 'package:frantend/features/cash_register/data/models/shift_cash_movement.dart';
 import 'package:frantend/core/sync/outbox_op.dart';
 import 'package:frantend/core/sync/sync_store.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
@@ -1325,6 +1327,25 @@ class LocalCatalog {
     CashRegisterModel? register,
   }) async {
     final base = shiftModel(row, register: register);
+    // Closed and known to the server: its record has the final figures and
+    // the names of who opened and closed it.
+    if (row['sync_state'] == 'synced') {
+      final pulled = await _store.entity('register_shift', '${row['id']}');
+      if (pulled != null &&
+          pulled['status']?.toString() == 'closed' &&
+          pulled['expected_cash'] != null) {
+        return base.copyWith(
+          status: 'closed',
+          closedBy: pulled['closed_by']?.toString(),
+          openedByName: pulled['opened_by_name']?.toString(),
+          closedByName: pulled['closed_by_name']?.toString(),
+          expectedCash: pulled['expected_cash']?.toString(),
+          actualCash: pulled['actual_cash']?.toString(),
+          cashDifference: pulled['cash_difference']?.toString(),
+          closedAt: pulled['closed_at']?.toString() ?? base.closedAt,
+        );
+      }
+    }
     final summary = await shiftSummary('${row['id']}');
     return base.copyWith(
       expectedCash: summary.expectedCash,
@@ -1332,13 +1353,30 @@ class LocalCatalog {
     );
   }
 
+  /// The drawer movements of [shiftId] the server has sent
+  /// (`cash_movement`: cash in, cash out and expenses).
+  Future<List<ShiftCashMovement>> pulledMovements(String shiftId) async => [
+        for (final data in await _store.entities(
+          'cash_movement',
+          where: 'parent_id = ?',
+          args: [shiftId],
+          orderBy: 'id',
+        ))
+          ShiftCashMovement.fromJson(data),
+      ];
+
   /// Totals of a pulled shift (one this device holds no sales for): what the
   /// pulled record carries (opening float, expected, actual, difference and
-  /// any per-method totals).
+  /// any per-method totals) and its pulled movements.
   Future<ShiftSummaryModel?> pulledShiftSummary(String shiftId) async {
     final data = await _store.entity('register_shift', shiftId);
     if (data == null) return null;
     String s(String k) => data[k]?.toString() ?? '0';
+    final moves = await pulledMovements(shiftId);
+    final totals = ShiftTotals();
+    moves.forEach(totals.movement);
+    String moved(String k, Decimal sum) =>
+        data[k]?.toString() ?? DecimalUtils.format(sum);
     return ShiftSummaryModel(
       shiftId: shiftId,
       status: data['status']?.toString(),
@@ -1349,74 +1387,255 @@ class LocalCatalog {
       creditSales: s('credit_sales'),
       totalOtherSales: s('total_other_sales'),
       totalReturns: s('total_returns'),
-      totalCashIn: s('total_cash_in'),
-      totalCashOut: s('total_cash_out'),
-      totalExpenses: s('total_expenses'),
+      totalCashIn: moved('total_cash_in', totals.cashIn),
+      totalCashOut: moved('total_cash_out', totals.cashOut),
+      totalExpenses: moved('total_expenses', totals.expenses),
       expectedCash: s('expected_cash'),
       actualCash: data['actual_cash']?.toString(),
       cashDifference: data['cash_difference']?.toString(),
+      cashMovements: moves,
     );
   }
 
-  /// Cash drawer maths from what happened on this device for [shiftId].
-  /// (Server totals replace this once the shift has synced and is re-read.)
+  static String _serverSummaryKey(String shiftId) => 'shift_summary:$shiftId';
+
+  /// Keeps the server's figures for [shiftId]. [includedOps] are the queued
+  /// actions the server had accepted when it worked them out, so they are
+  /// never added a second time.
+  Future<void> cacheServerShiftSummary(
+    String shiftId,
+    ShiftSummaryModel summary,
+    Set<String> includedOps,
+  ) =>
+      _store.setMetaJson(_serverSummaryKey(shiftId), {
+        'summary': summary.toJson(),
+        'ops': includedOps.toList(),
+      });
+
+  Future<bool> hasServerShiftSummary(String shiftId) async =>
+      await _store.metaJson(_serverSummaryKey(shiftId)) != null;
+
+  /// Drawer maths for [shiftId]: the server's last figures (or the opening
+  /// float), plus everything this device did that they do not include yet.
   Future<ShiftSummaryModel> shiftSummary(String shiftId) async {
     final shift = await _store.shift(shiftId);
+    final cached = await _store.metaJson(_serverSummaryKey(shiftId));
+    final server = cached == null
+        ? null
+        : ShiftSummaryModel.fromJson(
+            Map<String, dynamic>.from(cached['summary'] as Map),
+          );
+    final included = {for (final id in cached?['ops'] as List? ?? const []) '$id'};
+    final opening =
+        Decimal.tryParse('${shift?['opening_float'] ?? 0}') ?? Decimal.zero;
+    final base = server ??
+        ShiftSummaryModel(
+          shiftId: shiftId,
+          openingFloat: DecimalUtils.format(opening),
+          expectedCash: DecimalUtils.format(opening),
+        );
+
+    final totals = ShiftTotals();
+    final ops = await _store.ops();
+    final queued = {for (final o in ops) o.opId};
+    final fresh = [
+      for (final o in ops)
+        if (!included.contains(o.opId)) o,
+    ];
+    final voiding = {
+      for (final o in fresh)
+        if (o.type == OpTypes.saleVoid && o.status != OutboxStatus.rejected)
+          '${o.payload['sale_id']}',
+    };
+    Decimal money(Object? v) => Decimal.tryParse('$v') ?? Decimal.zero;
+    List<Map<dynamic, dynamic>> paymentsOf(Map<String, Object?> sale) =>
+        (jsonDecode(sale['payments']! as String) as List)
+            .cast<Map<dynamic, dynamic>>();
+
     final sales = await _store.sales(shiftId: shiftId, limit: 100000);
-    var cash = Decimal.zero, card = Decimal.zero, wallet = Decimal.zero, other = Decimal.zero;
-    var credit = Decimal.zero;
     for (final s in sales) {
-      if (s['status'] != 'completed' || s['sync_state'] == 'discarded') continue;
+      if (s['sync_state'] == 'discarded') continue;
+      final voidedNow = voiding.contains('${s['id']}');
+      if (s['status'] != 'completed' && !voidedNow) continue;
+      // The server's figures already hold every sale it had accepted.
+      final opId = s['op_id'] as String?;
+      if (server != null &&
+          (opId == null || !queued.contains(opId) || included.contains(opId))) {
+        continue;
+      }
       var tendered = Decimal.zero;
-      for (final p in jsonDecode(s['payments']! as String) as List) {
-        final amount = Decimal.tryParse('${(p as Map)['amount']}') ?? Decimal.zero;
+      for (final p in paymentsOf(s)) {
+        final amount = money(p['amount']);
         tendered += amount;
-        switch ('${p['payment_method']}') {
-          case 'cash':
-            cash += amount;
-          case 'card':
-            card += amount;
-          case 'wallet':
-          case 'upi':
-            wallet += amount;
-          case 'credit':
-            credit += amount;
-          default:
-            other += amount;
-        }
+        totals.sale('${p['payment_method']}', amount);
       }
       // The unpaid rest of an under-paid sale goes on the customer's account,
       // as the server books it. Without a customer there is no account.
-      final rest =
-          (Decimal.tryParse('${s['total_amount']}') ?? Decimal.zero) - tendered;
-      if (s['customer_id'] != null && rest > Decimal.zero) credit += rest;
+      final rest = money(s['total_amount']) - tendered;
+      if (s['customer_id'] != null && rest > Decimal.zero) {
+        totals.sale('credit', rest);
+      }
     }
-    final opening = Decimal.tryParse('${shift?['opening_float'] ?? 0}') ?? Decimal.zero;
-    // Suppliers paid in cash from this drawer.
-    final paidOut = SyncStore.paymentTotal([
-      for (final o in await _store.ops())
-        if (o.type == OpTypes.supplierPayment &&
-            o.payload['register_shift_id'] == shiftId)
-          o,
-    ]);
-    final expected = opening + cash - paidOut;
-    final actual = shift?['actual_cash'] as String?;
-    return ShiftSummaryModel(
-      shiftId: shiftId,
+    // A void gives back every payment of the sale.
+    for (final saleId in voiding) {
+      final s = await _store.sale(saleId);
+      if (s == null || s['shift_id'] != shiftId) continue;
+      for (final p in paymentsOf(s)) {
+        totals.refund('${p['payment_method']}', money(p['amount']));
+      }
+    }
+
+    Future<String?> nameOf(String entity, Object? id) async => id == null
+        ? null
+        : (await _store.entity(entity, '$id'))?['name']?.toString();
+
+    // What the server has booked in this drawer: its last figures and the
+    // movements pulled since. An action found there is not counted again.
+    final pulled = await pulledMovements(shiftId);
+    final booked = [...base.cashMovements, ...pulled];
+    final bookedIds = {for (final m in booked) m.id};
+    final bookedPayments = {for (final m in booked) ?m.ledgerEntryId};
+    final awaitingPull = await _store.unconfirmedPaymentOps();
+
+    for (final o in fresh) {
+      final p = o.payload;
+      final here = p['register_shift_id'] == shiftId;
+      if (o.type == OpTypes.returnCreate && here) {
+        for (final r in p['refund_payments'] as List? ?? const []) {
+          totals.refund(
+            '${(r as Map)['payment_method']}',
+            money(r['amount']),
+          );
+        }
+      } else if (o.type == OpTypes.cashMovementCreate &&
+          p['shift_id'] == shiftId &&
+          // Refused for good: it is not in this drawer's figures.
+          o.status != OutboxStatus.rejected &&
+          !bookedIds.contains('${p['id']}')) {
+        totals.movement(ShiftCashMovement(
+          id: '${p['id']}',
+          type: '${p['tx_type']}',
+          amount: '${p['amount']}',
+          source: 'manual',
+          notes: p['notes']?.toString(),
+          time: o.occurredAt,
+        ));
+      } else if (o.type == OpTypes.customerPayment &&
+          here &&
+          p['payment_source'] == 'drawer' &&
+          !bookedPayments.contains('${p['id']}')) {
+        totals.movement(ShiftCashMovement(
+          id: o.opId,
+          type: 'cash_in',
+          amount: '${p['amount']}',
+          source: 'customer_payment',
+          partyName: await nameOf('customer', p['customer_id']),
+          time: o.occurredAt,
+        ));
+      } else if (o.type == OpTypes.supplierPayment &&
+          here &&
+          !bookedPayments.contains('${p['id']}')) {
+        totals.movement(ShiftCashMovement(
+          id: o.opId,
+          type: 'cash_out',
+          amount: '${p['amount']}',
+          source: 'supplier_payment',
+          partyName: await nameOf('supplier', p['supplier_id']),
+          time: o.occurredAt,
+        ));
+      } else if (o.type == OpTypes.expenseCreate &&
+          // Refused for good: it is not in this drawer's figures.
+          o.status != OutboxStatus.rejected &&
+          // Sent and pulled since: it is among the pulled movements.
+          (o.status != OutboxStatus.applied || awaitingPull.contains(o.opId))) {
+        final cash = expenseDrawerCash(p, shiftId, shift, o.occurredAt);
+        if (cash > Decimal.zero &&
+            !await _expenseBooked('${p['id']}', bookedIds)) {
+          totals.movement(ShiftCashMovement(
+            id: o.opId,
+            type: 'expense',
+            amount: DecimalUtils.format(cash),
+            source: 'expense',
+            notes: p['description']?.toString(),
+            time: o.occurredAt,
+          ));
+        }
+      }
+    }
+
+    final inSummary = {for (final m in base.cashMovements) m.id};
+    for (final move in pulled) {
+      if (!inSummary.contains(move.id)) totals.movement(move);
+    }
+    DateTime at(ShiftCashMovement m) =>
+        DateTime.tryParse(m.time ?? '')?.toUtc() ?? DateTime.utc(9999);
+    totals.movements.sort((a, b) => at(a).compareTo(at(b)));
+
+    return totals.applyTo(
+      base,
       status: shift?['status'] as String?,
-      openingFloat: DecimalUtils.format(opening),
-      totalCashSales: DecimalUtils.format(cash),
-      totalCardSales: DecimalUtils.format(card),
-      totalWalletSales: DecimalUtils.format(wallet),
-      creditSales: DecimalUtils.format(credit),
-      totalOtherSales: DecimalUtils.format(other),
-      totalCashOut: DecimalUtils.format(paidOut),
-      expectedCash: DecimalUtils.format(expected),
-      actualCash: actual,
-      cashDifference: actual == null
-          ? null
-          : DecimalUtils.format(Decimal.parse(actual) - expected),
+      counted: shift?['actual_cash'] as String?,
     );
+  }
+
+  /// The cash a queued `expense.create` takes out of drawer [shiftId].
+  ///
+  /// An expense names its money source and shift. One without a source (an
+  /// item queued by an older build, or the desktop form) is booked by the
+  /// server on the shift open at the time, when it was paid in cash.
+  static Decimal expenseDrawerCash(
+    Map<String, dynamic> payload,
+    String shiftId,
+    Map<String, Object?>? shift,
+    String occurredAt,
+  ) {
+    Decimal money(Object? v) => Decimal.tryParse('$v') ?? Decimal.zero;
+    final payments = payload['payments'] as List? ?? const [];
+    var cash = Decimal.zero;
+    final source = payload['payment_source'];
+    if (source != null) {
+      if (source != 'drawer' || payload['shift_id'] != shiftId) return cash;
+      if (payments.isEmpty) {
+        return money(payload['amount']) + money(payload['tax_amount'] ?? '0');
+      }
+      for (final e in payments) {
+        cash += money((e as Map)['amount']);
+      }
+      return cash;
+    }
+    if (shift == null ||
+        !duringShift(shift, payload['branch_id'], occurredAt)) {
+      return cash;
+    }
+    for (final e in payments) {
+      if ((e as Map)['payment_method'] == 'cash') cash += money(e['amount']);
+    }
+    return cash;
+  }
+
+  /// Whether the server's copy of expense [id] names a drawer movement that is
+  /// already among [bookedIds].
+  Future<bool> _expenseBooked(String id, Set<String> bookedIds) async {
+    final row = await _store.entity('expense', id);
+    for (final p in row?['payments'] as List? ?? const []) {
+      final tx = (p as Map)['register_transaction_id'];
+      if (tx != null && bookedIds.contains('$tx')) return true;
+    }
+    return false;
+  }
+
+  /// Whether something done in [branchId] at [occurredAt] fell in [shift].
+  static bool duringShift(
+    Map<String, Object?> shift,
+    Object? branchId,
+    String occurredAt,
+  ) {
+    if (branchId != shift['branch_id']) return false;
+    final at = DateTime.tryParse(occurredAt);
+    final from = DateTime.tryParse('${shift['opened_at']}');
+    if (at == null || from == null || at.isBefore(from)) return false;
+    final to = DateTime.tryParse('${shift['closed_at']}');
+    return to == null || !at.isAfter(to);
   }
 }
 

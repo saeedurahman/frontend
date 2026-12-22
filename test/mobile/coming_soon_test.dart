@@ -26,8 +26,6 @@ Widget _app(Widget home, {double width = 390, double scale = 1.0}) =>
 void main() {
   test('the gated sections are exactly the M6+ ones not built yet', () {
     expect(MobileComingSoon.actions, {
-      MobileMoreAction.cashRegister,
-      MobileMoreAction.expenses,
       MobileMoreAction.reports,
       MobileMoreAction.staff,
       MobileMoreAction.printerSettings,
@@ -38,6 +36,8 @@ void main() {
       MobileMoreAction.inventory,
       MobileMoreAction.purchases,
       MobileMoreAction.suppliers,
+      MobileMoreAction.cashRegister,
+      MobileMoreAction.expenses,
       MobileMoreAction.subscription,
       MobileMoreAction.syncCenter,
     ]) {

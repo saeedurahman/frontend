@@ -1,6 +1,8 @@
+import 'package:dartz/dartz.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:frantend/core/data_changes/auto_refresh.dart';
 import 'package:frantend/core/data_changes/data_change_bus.dart';
+import 'package:frantend/core/error/failures.dart';
 import 'package:frantend/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:frantend/features/auth/domain/utils/user_role_utils.dart';
 import 'package:frantend/features/cash_register/data/models/register_shift_model.dart';
@@ -33,17 +35,37 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
 
   String? _branchId;
 
-  Future<void> init() async {
+  /// Set for a user who may only see their own shifts.
+  Future<Either<Failure, List<RegisterShiftModel>>> Function()? _ownShifts;
+
+  Future<Either<Failure, List<RegisterShiftModel>>> _read(int skip, int limit) =>
+      _ownShifts?.call() ??
+      _getShifts(
+        branchId: _branchId,
+        registerId: state.selectedRegisterId,
+        status: 'closed',
+        skip: skip,
+        limit: limit,
+      );
+
+  /// [branchId]: the branch picked on screen (phones); else the user's own.
+  /// [ownShifts]: list only the user's own shifts (no `shifts.view` needed).
+  Future<void> init({
+    String? branchId,
+    Future<Either<Failure, List<RegisterShiftModel>>> Function()? ownShifts,
+  }) async {
+    _ownShifts = ownShifts;
     final user = await _authLocal.getCachedUser();
-    if (!UserRoleUtils.canViewShifts(
-      role: user?.role,
-      permissionKeys: user?.permissionKeys ?? const [],
-    )) {
+    if (ownShifts == null &&
+        !UserRoleUtils.canViewShifts(
+          role: user?.role,
+          permissionKeys: user?.permissionKeys ?? const [],
+        )) {
       emit(state.copyWith(accessDenied: true));
       return;
     }
 
-    _branchId = user?.branchId;
+    _branchId = branchId ?? user?.branchId;
 
     if (_branchId == null) {
       emit(state.copyWith(error: 'Branch not configured. Please re-login.'));
@@ -66,13 +88,7 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
     final read = beginRead();
     emit(state.copyWith(isLoading: true, error: null, skip: 0));
 
-    final result = await _getShifts(
-      branchId: _branchId,
-      registerId: state.selectedRegisterId,
-      status: 'closed',
-      skip: 0,
-      limit: _pageSize,
-    );
+    final result = await _read(0, _pageSize);
     if (isStale(read)) return;
 
     result.fold(
@@ -83,7 +99,8 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
           state.copyWith(
             isLoading: false,
             shifts: filtered,
-            hasMore: shifts.length >= _pageSize,
+            // The own list is complete as it comes.
+            hasMore: _ownShifts == null && shifts.length >= _pageSize,
             skip: shifts.length,
           ),
         );
@@ -101,13 +118,7 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
     var hasMore = false;
     while (rows.length < wanted) {
       final size = (wanted - rows.length).clamp(1, _maxLimit);
-      final result = await _getShifts(
-        branchId: _branchId,
-        registerId: state.selectedRegisterId,
-        status: 'closed',
-        skip: rows.length,
-        limit: size,
-      );
+      final result = await _read(rows.length, size);
       if (isStale(read)) return;
       final page = result.fold((_) => null, (p) => p);
       if (page == null) {
@@ -116,7 +127,7 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
         return;
       }
       rows.addAll(page);
-      hasMore = page.length >= size;
+      hasMore = _ownShifts == null && page.length >= size;
       if (!hasMore) break;
     }
     emit(
@@ -135,13 +146,7 @@ class ShiftHistoryCubit extends Cubit<ShiftHistoryState>
     final read = beginRead();
     emit(state.copyWith(isLoadingMore: true));
 
-    final result = await _getShifts(
-      branchId: _branchId,
-      registerId: state.selectedRegisterId,
-      status: 'closed',
-      skip: state.skip,
-      limit: _pageSize,
-    );
+    final result = await _read(state.skip, _pageSize);
     if (isStale(read)) return;
 
     result.fold(

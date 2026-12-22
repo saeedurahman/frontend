@@ -15,6 +15,9 @@ class FakeSyncServer implements SyncApi {
   int saleCounter = 0;
   String permissionsVersion = 'pv1';
 
+  /// The server's clock, as its answers report it (null: not reported).
+  DateTime? serverTime;
+
   // ── knobs ────────────────────────────────────────────────────────────
   bool offline = false;
   bool revoked = false;
@@ -104,6 +107,7 @@ class FakeSyncServer implements SyncApi {
       nextCursor: _cursor(last),
       hasMore: feed.any((c) => c.seq > last),
       permissionsVersion: permissionsVersion,
+      serverTime: serverTime,
     );
   }
 
@@ -123,7 +127,43 @@ class FakeSyncServer implements SyncApi {
       hasMore: more,
       cursor: _cursor(_seq),
       permissionsVersion: permissionsVersion,
+      serverTime: serverTime,
     );
+  }
+
+  /// The rows the next pull delivers for an expense paid from a source.
+  void _expense(Map<String, dynamic> payload, Map<String, dynamic> op) {
+    final id = '${payload['id']}';
+    final drawer = payload['payment_source'] == 'drawer';
+    final amount = '${payload['amount']}';
+    if (drawer) {
+      put('cash_movement', 'tx-$id', {
+        'id': 'tx-$id',
+        'register_shift_id': payload['shift_id'],
+        'branch_id': payload['branch_id'],
+        'type': 'expense',
+        'amount': amount,
+        'source': 'expense',
+        'reference': 'EXP-1',
+        'time': op['occurred_at'],
+      });
+    }
+    put('expense', id, {
+      ...payload,
+      'expense_number': 'EXP-1',
+      'created_at': op['occurred_at'],
+      'payment_source': payload['payment_source'],
+      'register_shift_id': payload['shift_id'],
+      'paid_amount': amount,
+      'payments': [
+        {
+          'payment_source': payload['payment_source'],
+          'amount': amount,
+          'register_shift_id': payload['shift_id'],
+          'register_transaction_id': drawer ? 'tx-$id' : null,
+        },
+      ],
+    });
   }
 
   @override
@@ -145,7 +185,11 @@ class FakeSyncServer implements SyncApi {
       if (result.status == 'applied') batchApplied.add('${op['op_id']}');
       results.add(result);
     }
-    return PushResponse(batchId: batchId, results: results);
+    return PushResponse(
+      batchId: batchId,
+      results: results,
+      serverTime: serverTime,
+    );
   }
 
   /// Flags the server puts on applied customer and supplier payments.
@@ -415,6 +459,20 @@ class FakeSyncServer implements SyncApi {
         result = OpResult(opId: opId, status: 'applied', serverId: id);
       case 'shift.close':
         result = OpResult(opId: opId, status: 'applied', serverId: '${payload['shift_id']}');
+      case 'cash_movement.create':
+        final id = '${payload['id']}';
+        // The row the next pull delivers, under the id the device chose.
+        put('cash_movement', id, {
+          'id': id,
+          'register_shift_id': payload['shift_id'],
+          'branch_id': 'branch-1',
+          'type': payload['tx_type'],
+          'amount': payload['amount'],
+          'source': 'manual',
+          'time': op['occurred_at'],
+          'notes': payload['notes'],
+        });
+        result = OpResult(opId: opId, status: 'applied', serverId: id);
       case 'sale.create':
         result = _sale(opId, payload);
       case 'sale.void':
@@ -459,6 +517,7 @@ class FakeSyncServer implements SyncApi {
         result = OpResult(opId: opId, status: 'applied', serverId: id);
       case 'expense.create':
         result = OpResult(opId: opId, status: 'applied', serverId: opId, officialNumber: 'EXP-1');
+        if (payload['payment_source'] != null) _expense(payload, op);
       case 'return.create':
         result = OpResult(opId: opId, status: 'applied', serverId: opId, officialNumber: 'RET-1');
       default:

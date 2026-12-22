@@ -98,6 +98,7 @@ class SnapshotPage {
     required this.permissionsVersion,
     this.restricted = false,
     this.entities = const [],
+    this.serverTime,
     this.deviceShortCode,
     this.numberPrefix,
   });
@@ -110,10 +111,12 @@ class SnapshotPage {
         permissionsVersion: json['permissions_version']?.toString() ?? '',
         restricted: json['restricted'] == true,
         entities: [for (final e in (json['entities'] as List? ?? const [])) '$e'],
+        serverTime: DateTime.tryParse('${json['server_time']}'),
         deviceShortCode: json['device_short_code'] as String?,
         numberPrefix: json['number_prefix'] as String?,
       );
 
+  final DateTime? serverTime;
   final String? deviceShortCode;
   final String? numberPrefix;
   final List<SyncChange> changes;
@@ -194,10 +197,12 @@ class PushResponse {
     required this.batchId,
     required this.results,
     this.deviceShortCode,
+    this.serverTime,
   });
 
   factory PushResponse.fromJson(Map<String, dynamic> json) => PushResponse(
         batchId: '${json['batch_id']}',
+        serverTime: DateTime.tryParse('${json['server_time']}'),
         deviceShortCode: json['device_short_code'] as String?,
         results: [
           for (final r in (json['results'] as List? ?? const []))
@@ -208,6 +213,7 @@ class PushResponse {
   final String batchId;
   final List<OpResult> results;
   final String? deviceShortCode;
+  final DateTime? serverTime;
 }
 
 /// A customer payment taken on this device that the server accepted but

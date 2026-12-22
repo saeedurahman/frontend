@@ -1,9 +1,12 @@
-/// Where money paid to a supplier came from, or how money from a customer came
-/// in. One vocabulary for both.
+/// Where money paid to a supplier or for an expense came from, or how money
+/// from a customer came in. One vocabulary for all.
 ///
 /// [apiValue] is what the backend expects in `payment_source`.
 enum PaymentSource {
   drawer('drawer', 'Cash drawer', 'Cash from the till'),
+
+  /// Expenses only: shop cash that is not in the till.
+  outsideTill('outside_till', 'Cash outside till', 'Shop cash kept elsewhere'),
   ownerPocket('owner_pocket', "Owner's pocket", 'Your own money, not the till'),
   bank('bank', 'Bank', 'Bank transfer'),
   easypaisa('easypaisa', 'Easypaisa', 'Mobile wallet'),
@@ -29,8 +32,14 @@ enum PaymentSource {
     drawer, bank, easypaisa, jazzcash, cheque, card, //
   ];
 
+  /// The choices when recording an expense.
+  static const expenseSources = [
+    drawer, outsideTill, ownerPocket, bank, easypaisa, jazzcash, //
+  ];
+
   /// Everything but cash has a slip / transaction / cheque number.
-  bool get needsReference => this != drawer && this != ownerPocket;
+  bool get needsReference =>
+      this != drawer && this != outsideTill && this != ownerPocket;
 
   /// The hint when the money is coming in instead of going out.
   String get incomingHint => this == drawer ? 'Cash into the till' : hint;

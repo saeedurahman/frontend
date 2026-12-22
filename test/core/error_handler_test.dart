@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frantend/core/error/api_error_parser.dart';
 import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/error/failures.dart';
+import 'package:frantend/core/error/user_error_message.dart';
 
 DioException _bad(
   int status,
@@ -26,10 +27,78 @@ void main() {
   const handler = ErrorHandler();
 
   group('status mapping', () {
-    test('401 -> AuthFailure', () {
+    test('401 -> session expired; a refused password keeps its words', () {
       expect(
-        handler.mapExceptionToFailure(_bad(401, {'detail': 'nope'})),
-        const AuthFailure('nope'),
+        handler.mapExceptionToFailure(
+          _bad(401, {'detail': 'Token is no longer valid'}),
+        ),
+        const AuthFailure(UserErrorMessage.sessionExpired),
+      );
+      expect(
+        handler.mapExceptionToFailure(_bad(401, {'detail': 'Invalid PIN'})),
+        const AuthFailure('Invalid PIN'),
+      );
+    });
+
+    test('permission keys and flag names are said in words', () {
+      expect(
+        handler
+            .mapExceptionToFailure(
+              _bad(403, {'detail': 'Permission required: expenses.view'}),
+            )
+            .message,
+        UserErrorMessage.accessDenied,
+      );
+      expect(
+        handler
+            .mapExceptionToFailure(
+              _bad(403, {'detail': 'Feature not enabled: enable_restaurant'}),
+            )
+            .message,
+        UserErrorMessage.featureOff,
+      );
+    });
+
+    test('a coded answer keeps its code on every status', () {
+      for (final status in [400, 403, 404, 409, 422, 503]) {
+        final failure = handler.mapExceptionToFailure(
+          _bad(status, {
+            'detail': {'code': 'unknown_shift', 'message': 'Shift not found'},
+          }),
+        );
+        expect(failure.code, 'unknown_shift', reason: '$status');
+        expect(failure.message, 'Shift not found', reason: '$status');
+      }
+    });
+
+    test('an answered request is never "cannot reach the server"', () {
+      for (final status in [401, 403, 404, 409, 422, 500, 502]) {
+        final error = _bad(status, status < 500 ? {'detail': 'Said so'} : 'x');
+        expect(
+          UserErrorMessage.from(error),
+          isNot(UserErrorMessage.offline),
+          reason: '$status',
+        );
+        // The same error once it has been turned into text.
+        expect(
+          UserErrorMessage.from(Exception(
+            'DioException [bad response]: This exception was thrown because '
+            'the response has a status code of $status and '
+            'RequestOptions.validateStatus',
+          )),
+          isNot(UserErrorMessage.offline),
+          reason: '$status',
+        );
+      }
+      expect(
+        UserErrorMessage.from(_bad(500, 'Internal Server Error')),
+        UserErrorMessage.serverProblem,
+      );
+      expect(
+        UserErrorMessage.from(
+          _bad(403, {'detail': 'You do not have access to this branch'}),
+        ),
+        'You do not have access to this branch',
       );
     });
 

@@ -7,10 +7,12 @@ import 'package:frantend/core/design/design.dart';
 import 'package:frantend/core/di/injection.dart';
 import 'package:frantend/core/utils/currency_formatter.dart';
 import 'package:frantend/core/utils/decimal_utils.dart';
+import 'package:frantend/features/receipts/domain/receipt_model_builder.dart';
 import 'package:frantend/features/sales/data/models/sale_response_model.dart';
 import 'package:frantend/features/sales/presentation/cubit/sale_detail_cubit.dart';
 import 'package:frantend/features/sales/presentation/cubit/sale_detail_state.dart';
 import 'package:frantend/features/sales/presentation/utils/sale_calculations.dart';
+import 'package:frantend/features/sales/presentation/utils/sale_line_display.dart';
 import 'package:frantend/features/sales/presentation/widgets/sale_list_cells.dart';
 import 'package:frantend/mobile/features/pos/mobile_receipt_preview_sheet.dart';
 import 'package:frantend/mobile/features/sales/mobile_return_sheet.dart';
@@ -176,8 +178,10 @@ class _MobileSaleDetailPageState extends State<MobileSaleDetailPage> {
     final total = DecimalUtils.parse(sale.totalAmount);
     final paid = SaleCalculations.totalPaid(sale);
     final due = SaleCalculations.balanceDue(sale);
-    final canReturn =
+    final returnable =
         state.canCreateReturn && SaleStatus.canReturn(sale.saleStatus);
+    // A sale held only as a pulled summary cannot be returned offline.
+    final canReturn = returnable && !sale.fromSummary;
     final canCancel =
         state.canCancelSales && SaleStatus.canCancel(sale.saleStatus);
     final voidCandidate = SaleStatus.isVoidCandidate(sale);
@@ -462,16 +466,19 @@ class _LineRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                line.productName ?? 'Item',
+                (line.productName ?? '').trim().isEmpty
+                    ? 'Item'
+                    : SaleLineDisplay.label(line),
                 style: AppDesignTypography.bodyMd,
               ),
               Text(
-                '${line.qty} × ${formatPKR(unit, hideZeroDecimals: true)}',
+                '${ReceiptRules.formatQty(line.qty)} × '
+                '${formatPKR(unit, hideZeroDecimals: true)}',
                 style: AppDesignTypography.bodySm.tnum,
               ),
               if (retQty > Decimal.zero)
                 Text(
-                  'Returned: $retQty',
+                  'Returned: ${ReceiptRules.formatQty(line.returnedQty)}',
                   style: AppDesignTypography.labelSm.copyWith(
                     color: AppDesignColors.warning,
                   ),

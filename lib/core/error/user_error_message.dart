@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:frantend/core/error/error_handler.dart';
 import 'package:frantend/core/error/failures.dart';
 
 /// The one place that turns a transport problem into words for the screen.
@@ -24,6 +25,26 @@ abstract final class UserErrorMessage {
   static const needsConnection = 'This is available when you are online.';
 
   static const generic = 'Something went wrong. Please try again.';
+
+  // Words for an answer the server did give: never "can't reach".
+  static const sessionExpired = 'Session expired, please sign in again.';
+  static const accessDenied = "You don't have permission to do this.";
+  static const featureOff = 'This feature is not turned on for your shop.';
+  static const notFound = 'Not found.';
+  static const serverProblem = 'Server problem, try again.';
+
+  /// For an HTTP status when the body says nothing a person can read.
+  static String forStatus(int status, {String fallback = generic}) =>
+      switch (status) {
+        401 => sessionExpired,
+        403 => accessDenied,
+        404 => notFound,
+        >= 500 => serverProblem,
+        _ => fallback,
+      };
+
+  /// The status inside Dio's own description of an error answer.
+  static final _statusInText = RegExp(r'status code of (\d{3})');
 
   /// True for every "the request never got an answer" error.
   static bool isConnectionError(Object? error) {
@@ -72,10 +93,16 @@ abstract final class UserErrorMessage {
     return _rawMarkers.any((m) => m.hasMatch(text));
   }
 
-  /// [message] unless it is raw transport text, which becomes [offline].
+  /// [message] unless it is raw transport text, which becomes [offline] (or,
+  /// when the server did answer, words for that answer).
   static String clean(String? message, {String fallback = generic}) {
     final text = message?.trim() ?? '';
     if (text.isEmpty) return fallback;
+    final status = _statusInText.firstMatch(text);
+    if (status != null) {
+      return forStatus(int.parse(status[1]!), fallback: fallback);
+    }
+    if (text.contains('[bad response]')) return serverProblem;
     if (looksRaw(text)) return offline;
     return text;
   }
@@ -89,6 +116,10 @@ abstract final class UserErrorMessage {
           : clean(error.message, fallback: fallback);
     }
     if (isConnectionError(error)) return offline;
+    // The server answered: its own words, or a plain one for the status.
+    if (error is DioException && error.response != null) {
+      return const ErrorHandler().mapExceptionToFailure(error).message;
+    }
     final text = error.toString();
     const prefix = 'Exception: ';
     return clean(

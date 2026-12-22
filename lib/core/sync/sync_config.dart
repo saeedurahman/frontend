@@ -1,3 +1,4 @@
+import 'package:frantend/core/sync/outbox_op.dart';
 import 'package:frantend/features/khata/domain/khata_text.dart';
 
 /// Tunables of the sync engine. Server-side limits (`SYNC_MAX_OPS` = 200,
@@ -93,7 +94,69 @@ abstract final class SyncErrorText {
     'internal_error': 'The server had a problem. It will be tried again.',
   };
 
-  static String explain(String? code, [String? serverMessage]) {
+  /// Refusals of a cash in / cash out. Each is final: the same entry can
+  /// never be accepted, so it is not offered for a retry.
+  static const _cashMovement = <String, String>{
+    'shift_already_closed':
+        'The shift was already closed when this cash moved. Record it in your '
+        'open shift.',
+    'shift_not_yours':
+        'That shift was opened by someone else. Record it in your own shift.',
+    'occurred_before_open':
+        'It is timed before the shift opened. Check the date and time on this '
+        'device, then record it again.',
+    'id_exists':
+        'The server already has a different cash entry under this number. '
+        'Record it again.',
+  };
+
+  /// Refusals of an expense that sending it again cannot change.
+  static const _expense = <String, String>{
+    'no_open_shift':
+        'No shift was open for this cash. Discard this expense and add it '
+        'again with "Cash outside till", or open a shift first.',
+    'shift_not_yours':
+        'That drawer belongs to someone else. Discard this expense and add it '
+        'again from your own shift.',
+    'shift_branch_mismatch':
+        'That shift is in another branch. Discard this expense and add it '
+        'again from a shift of this branch.',
+    'shift_closed':
+        'That shift is closed. Discard this expense and add it again from an '
+        'open shift.',
+    'shift_already_closed':
+        'The shift was already closed when this was spent. Discard it and add '
+        'it again from an open shift.',
+    'occurred_before_open':
+        'It is timed before the shift opened. Check the date and time on this '
+        'device, discard it and add it again.',
+    'payment_source_mismatch':
+        'The way it was paid does not match where the money came from. Discard '
+        'it and add it again.',
+    'payment_source_required':
+        'It does not say where the money came from. Discard it and add it '
+        'again.',
+    'invalid_reference':
+        'The category or supplier on this expense is not available any more. '
+        'Discard it and add it again.',
+    'id_exists':
+        'The server already has a different expense under this number. Discard '
+        'it and add it again.',
+  };
+
+  static Map<String, String> _finalRefusals(String? opType) => switch (opType) {
+        OpTypes.cashMovementCreate => _cashMovement,
+        OpTypes.expenseCreate => _expense,
+        _ => const {},
+      };
+
+  /// False when sending the same item again cannot succeed.
+  static bool canRetry(String opType, String? code) =>
+      !_finalRefusals(opType).containsKey(code);
+
+  static String explain(String? code, [String? serverMessage, String? opType]) {
+    final refusal = _finalRefusals(opType)[code];
+    if (refusal != null) return refusal;
     final text = _known[code];
     if (text != null) return text;
     if (serverMessage != null && serverMessage.trim().isNotEmpty) {
